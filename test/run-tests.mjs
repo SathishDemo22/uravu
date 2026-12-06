@@ -338,6 +338,41 @@ await test('From contacts: fills Add person and a saved person’s phone (Androi
   eq(await ev(`return S.people.appa.phone`), '9876543210', 'saved');
 });
 
+await test('Add many from contacts: review, save under Not linked yet, then link one as a friend', async () => {
+  await fresh();
+  const picked = [{ name: ['Selvam Uncle'], tel: ['+91 98765 43210'] }, { name: ['Ravi Kumar'], tel: ['044 2345 6789', '+91 98400 12345'] }, { name: [], tel: ['9840099999'] }, { name: ['Ravi Kumar'], tel: ['98400 12345'] }];
+  await ev(`S.people.appa.phone = '98765 43210'; save();
+    Object.defineProperty(navigator, 'contacts', { configurable: true, value: { getProperties: async () => ['name', 'tel'],
+      select: (p, o) => o && o.multiple && navigator.userActivation.isActive ? Promise.resolve(${JSON.stringify(picked)}) : Promise.reject(new DOMException('x', 'SecurityError')) } });
+    ui.stack = [{ p: 'people' }]; render();`);
+  await sleep(300);
+  ok(await ev(`return !!$('#unl [data-act="import-pick"]') && !$('#unl .r')`), 'nothing unlinked yet: just the button');
+  await touch('.bar [data-act="import-pick"]'); await sleep(400);   // a real tap, so the picker is allowed to open
+  eq([(await page()).p, await ev(`return $('#toast').textContent`)], ['import', ''], 'review page');
+  eq(await ev(`return [...document.querySelectorAll('#impList .pk')].map(l => [l.querySelector('b').textContent, l.querySelector('input').checked, l.querySelector('small').textContent])`),
+    [['Selvam Uncle', false, '9876543210 · Already saved as Selvam'], ['Ravi Kumar', true, '9840012345 (+1 more)'], ['9840099999', true, '']],
+    'already saved left unticked, the mobile number chosen, the repeat dropped, a number with no name used as the name');
+  eq(await ev(`return $('#impSave').textContent`), 'Add 2 people', 'count');
+  await click('[data-act="imp-save"]'); await sleep(500);
+  eq((await page()).p, 'people', 'back on People');
+  const ids = await ev(`return Object.values(S.people).filter(p => !p.circle).map(p => p.id)`);
+  eq(ids.length, 2, 'two people saved without a circle');
+  eq(await ev(`const p = Object.values(S.people).find(p => p.name === 'Ravi Kumar'); return [p.phone, p.gender, S.edges.some(e => [e.a, e.b, e.child, e.parent].includes(p.id))]`), ['9840012345', '', false], 'number kept, no gender, no links');
+  eq(await ev(`return [...document.querySelectorAll('#unl .r .t1')].map(x => x.textContent)`), ['9840099999', 'Ravi Kumar'], 'listed under Not linked yet');
+  ok(await ev(`return ![...document.querySelectorAll('#app .rows')].some(r => !r.closest('#unl') && [...r.querySelectorAll('.t1')].some(x => /Ravi Kumar|9840099999/.test(x.textContent)))`), 'not in the main list');
+  await shot('15-not-linked-yet');
+  // open one and say who they are
+  const ravi = await ev(`return Object.values(S.people).find(p => p.name === 'Ravi Kumar').id`);
+  await click(`#unl [data-act="person"][data-id="${ravi}"]`); await sleep(400);
+  ok(await ev(`return !!$('.unl-note')`), 'person page asks who they are');
+  await click('.unl-note [data-act="qrel-open"]'); await sleep(200);
+  await click('[data-act="qrel-pick"][data-id="friend"]'); await sleep(200);
+  eq(await ev(`return [S.people['${ravi}'].circle, !!$('.unl-note')]`), ['friend', false], 'now a friend');
+  await ev(`ui.stack = [{ p: 'people' }]; render();`); await sleep(200);
+  eq(await ev(`return [...document.querySelectorAll('#unl .r .t1')].map(x => x.textContent)`), ['9840099999'], 'gone from Not linked yet');
+  eq(await ev(`return parseVcfAll('BEGIN:VCARD\\nFN:One\\nTEL:9840011111\\nEND:VCARD\\nBEGIN:VCARD\\nFN:Two\\nEND:VCARD').map(c => c.name)`), ['One', 'Two'], 'a contacts file with many cards');
+});
+
 await test('From contact card: reads a .vcf file where the picker isn’t available', async () => {
   await fresh();
   await touch('#fab'); await touch('.mi[data-go="new"]');

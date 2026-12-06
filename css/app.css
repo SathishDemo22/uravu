@@ -108,8 +108,21 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .chips::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap;overflow:visible;padding-bottom:0}
 .chip{flex:none;border:1.5px solid var(--line);border-radius:999px;padding:7px 15px;font-size:.92rem;white-space:nowrap}
-.ct-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 10px}.ct-row>div:empty{display:none}.ct-row>div{flex-basis:100%}
-.ct-file{display:inline-block;cursor:pointer}.ct-hint{flex-basis:100%;margin:0;font-size:.82rem}
+/* fill from phone contacts: a wide soft-blue button on Add person, a small icon button beside the Phone box */
+.ct-btn{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0 4px;padding:10px 14px;border-radius:16px;background:var(--primary-soft);color:var(--primary);text-align:left;font:inherit;cursor:pointer}
+.ct-btn .ic{width:40px;height:40px;border-radius:50%;background:var(--bg);display:grid;place-items:center;flex:none}
+.ct-btn .tx{display:flex;flex-direction:column;min-width:0}.ct-btn b{font-weight:700}.ct-btn small{color:var(--muted);font-size:.84rem}
+.qtel{display:flex;gap:8px;align-items:stretch}
+.ct-ic{flex:none;width:48px;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;cursor:pointer}
+.unl{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+.unl h3{display:flex;align-items:center;gap:8px;margin:12px 0 2px;font-size:1.02rem}
+.unl h3 .n{min-width:24px;padding:1px 8px;border-radius:999px;background:var(--primary-soft);color:var(--primary);font-size:.82rem;text-align:center}
+.unl .hint-line{margin:0 0 6px;font-size:.86rem}
+.unl-note{margin-top:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}.unl-note .btn-s{margin-top:4px}
+.bar-btns{display:flex;gap:2px;margin-left:auto}
+.imp .tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}.imp .tx b{font-weight:600}
+.imp-tools{display:flex;justify-content:space-between;align-items:center;margin:10px 4px 6px}
+.ct-help #ctTels:not(:empty){margin-top:10px}.ct-help .subh{margin:0 0 6px}.ct-hint{margin:6px 0 0;font-size:.82rem}
 .chip[aria-pressed="true"]{background:var(--primary-soft);border-color:var(--primary);color:var(--primary);font-weight:600}
 
 /* person page */

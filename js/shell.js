@@ -1,10 +1,11 @@
 /* Uravu – navigation, render, app shell: tabs, ＋ menu, sheets, long-press, back gesture */
 /* ---------- navigation & render ---------- */
-const PAGES = { home:pgHome, people:pgPeople, dates:pgDates, family:pgFamily, person:pgPerson, edit:pgEdit, event:pgEvent, settings:pgSettings, genders:pgGenders, living:pgLiving, moi:pgMoi, ask:pgAsk, docs:pgDocs, doc:pgDoc, docedit:pgDocEdit, term:pgTerm, funcs:pgFuncs, func:pgFunc, funcedit:pgFuncEdit, funcadd:pgFuncAdd, connect:pgConnect, pickp:pgPickPerson };
+const PAGES = { home:pgHome, people:pgPeople, dates:pgDates, family:pgFamily, person:pgPerson, edit:pgEdit, event:pgEvent, settings:pgSettings, genders:pgGenders, living:pgLiving, moi:pgMoi, ask:pgAsk, docs:pgDocs, doc:pgDoc, docedit:pgDocEdit, term:pgTerm, funcs:pgFuncs, func:pgFunc, funcedit:pgFuncEdit, funcadd:pgFuncAdd, connect:pgConnect, pickp:pgPickPerson, import:pgImport };
 // false when the page points at something that has since been deleted
 function entryOk(c) {
   if (!PAGES[c.p]) return false;
   if (c.p === 'edit' && c.id) return false;   // people are changed on their own page now
+  if (c.p === 'import' && !importItems) return false;   // the picked contacts aren't kept across a refresh
   if ((c.p === 'person' || c.p === 'quick') && !S.people[c.id]) return false;
   if (c.p === 'event' && c.eid && !S.events.some(e => e.id === c.eid)) return false;
   if ((c.p === 'doc' || (c.p === 'docedit' && c.id)) && !(S.docs || []).some(d => d.id === c.id)) return false;
@@ -78,7 +79,7 @@ const TABS = [['home', 'Home', 'home'], ['people', 'People', 'people'], ['family
 const TAB_IDS = TABS.map(t => t[0]);
 const SHEETS = ['event', 'pickp', 'funcedit', 'term', 'menu', 'quick'];
 const isSheet = c => SHEETS.includes(c.p) || (c.p === 'docedit' && !c.id && !c.type);
-const isForm = c => ['edit', 'event', 'term', 'funcedit', 'funcadd'].includes(c.p) || (c.p === 'docedit' && !!(c.id || c.type));
+const isForm = c => ['edit', 'event', 'term', 'funcedit', 'funcadd', 'import'].includes(c.p) || (c.p === 'docedit' && !!(c.id || c.type));
 const motionOk = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 function slide(el, dir) {
   if (!motionOk()) return;
@@ -436,6 +437,9 @@ const H = {
   'qf-save': () => qfSave(),
   'contact-pick': () => pickContact(),
   'contact-tel': id => contactTel(id),
+  'import-pick': () => importPick(),
+  'imp-all': () => impAll(),
+  'imp-save': () => impSave(),
   'set-relage': (id, a) => { S.people[id].relAge = a.dataset.v; save(); rerender(); },
   'photo-clear': (id, a) => arm(a, 'Tap again to remove', () => { S.people[id].photo = ''; delete cur().qh; save(); rerender(); toast('Photo removed'); }),
   'moi-add': () => { cur().add = 'got'; rerender(); $('#mnPerson')?.focus(); },
@@ -602,6 +606,8 @@ document.addEventListener('change', e => {
   if (e.target.id === 'qrelTo') { cur().qrel.to = e.target.value; $('#qrelgrid').innerHTML = qrelChips(e.target.value); }
   if (e.target.id === 'photoIn') readPhoto(e.target.files[0]);
   if (e.target.id === 'vcfIn') readVcf(e.target);
+  if (e.target.classList && e.target.classList.contains('vcfMany')) readVcfMany(e.target);
+  if (e.target.closest && e.target.closest('#impList')) impCount();
   if (e.target.id === 'restoreIn') readRestore(e.target.files[0]);
   if (e.target.id === 'docPhotoIn') [...e.target.files].forEach(readDocPhoto);
   if (e.target.closest && e.target.closest('#faList')) faCount();
