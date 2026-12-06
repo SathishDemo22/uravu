@@ -5,16 +5,18 @@
 
 const DAY = 864e5;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const parse = on => { const [y, m, d] = String(on).split('-').map(Number); return { y, m, d }; };
+// a date is 'YYYY-MM-DD', or '--MM-DD' when the year isn't known (y is then 0); a year alone ('1990') can't remind
+const parse = on => { const s = String(on); if (s.startsWith('--')) { const [m, d] = s.slice(2).split('-').map(Number); return { y: 0, m, d }; } const [y, m, d] = s.split('-').map(Number); return { y, m, d }; };
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);   // month overflow (29 Feb in a short year) rolls on like the app's Date
 const valid = on => /^\d{4}-\d{2}-\d{2}$/.test(String(on || ''));
+const validDay = on => valid(on) || /^--\d{2}-\d{2}$/.test(String(on || ''));   // enough to come round every year
 
 // days from today to the next time this month/day comes round, and how many years it will be
 export function nextOcc(on, today) {
   const a = parse(on), t = parse(today), t0 = utc(t.y, t.m, t.d);
   let y = t.y, n = utc(y, a.m, a.d);
   if (n < t0) n = utc(++y, a.m, a.d);
-  return { days: Math.round((n - t0) / DAY), years: y - a.y, date: n };
+  return { days: Math.round((n - t0) / DAY), years: a.y ? y - a.y : 0, date: n };
 }
 const daysTo = (on, today) => { const a = parse(on), t = parse(today); return Math.round((utc(a.y, a.m, a.d) - utc(t.y, t.m, t.d)) / DAY); };
 const when = n => n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
@@ -32,20 +34,20 @@ export function digest({ people = {}, events = [], docDues = [], me = '', today 
   const items = [], name = id => id === me ? 'You' : (people[id] && people[id].name) || '';
   for (const [id, p] of Object.entries(people)) {
     if (!p) continue;
-    if (p.dob && !p.dead && valid(p.dob)) {
+    if (p.dob && !p.dead && validDay(p.dob)) {
       const x = nextOcc(p.dob, today);
       if (hit(x.days, 7)) {
         const who = id === me ? 'Your birthday' : `${p.name}’s birthday`;
         items.push({ days: x.days, text: `${when(x.days)}: ${who}${x.years > 0 && id !== me ? `, turns ${x.years}` : ''} 🎂${x.days ? ` (${dayTxt(x.date)})` : ''}`, open: 'dates' });
       }
     }
-    if (p.dead && p.dod && valid(p.dod)) {
+    if (p.dead && p.dod && validDay(p.dod)) {
       const x = nextOcc(p.dod, today);
       if (hit(x.days, 3)) items.push({ days: x.days, text: `${when(x.days)}: ${p.name}’s remembrance day${x.years > 0 ? `, ${x.years} year${x.years === 1 ? '' : 's'}` : ''}${x.days ? ` (${dayTxt(x.date)})` : ''}`, open: 'dates' });
     }
   }
   for (const e of events) {
-    if (!e || !valid(e.on) || !e.title) continue;
+    if (!e || !e.title || !(e.yearly ? validDay(e.on) : valid(e.on))) continue;
     const r = lead(e.remind, 3);
     let days, years = 0, date;
     if (e.yearly) { const x = nextOcc(e.on, today); days = x.days; years = x.years; date = x.date; }
