@@ -279,6 +279,7 @@ function circleTerm(p) {
   if (p.circle === 'friend') return p.gender === 'f' ? { ta:'தோழி', tl:'Thozhi', en:'Friend' } : { ta:'நண்பர்', tl:'Nanbar', en:'Friend' };
   if (p.circle === 'colleague') return { ta:'சக ஊழியர்', tl:'Saga Oozhiyar', en:'Colleague' };
   if (p.circle === 'acquaintance') return { ta:'அறிமுகமானவர்', tl:'Arimugamanavar', en:'Someone you met' };
+  if (!p.circle) return { ta:'இணைக்கப்படவில்லை', tl:'Inaikkappadavillai', en:'Not linked yet', desc:'Brought in from your contacts. Say who they are below.' };   // imported, no circle yet
   return { ta:'உறவினர்', tl:'Uravinar', en:'Relative', desc:'Not linked to your family yet' };
 }
 // For people outside my family (e.g. a friend's wife): describe them through the first person

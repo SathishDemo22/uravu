@@ -88,9 +88,8 @@ function fieldRow(id, c, f) {
   const p = S.people[id], [label, type, ph] = QF[f];
   const v = f === 'groups' ? (p.groups || []).join(', ') : p[f] || '';
   if (c.qf === f) return `<div class="ab-row ed"><label class="ab-l" for="qfIn">${label}</label><div class="qlike" style="margin-top:6px">
-    <input id="qfIn" class="qin${f === 'callAs' ? ' ta' : ''}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off">
-    <div class="qbtns"><button class="btn-s p" data-act="qf-save">Save</button><button class="btn-s" data-act="qf-cancel">Cancel</button></div>
-    ${f === 'phone' ? `<div class="ct-row">${contactBtn()}</div>` : ''}</div></div>`;
+    ${f === 'phone' ? `<div class="qtel">` : ''}<input id="qfIn" class="qin${f === 'callAs' ? ' ta' : ''}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off">${f === 'phone' ? `${contactBtn(true)}</div><div class="ct-help">${contactHelp()}</div>` : ''}
+    <div class="qbtns"><button class="btn-s p" data-act="qf-save">Save</button><button class="btn-s" data-act="qf-cancel">Cancel</button></div></div></div>`;
   const shown = type === 'date' && v ? fmtDate(v) : v;
   return `<button class="ab-row" data-act="qf-open" data-id="${f}"><span class="ab-l">${label}</span>${shown ? `<span class="ab-v">${esc(shown)}</span>` : `<span class="ab-v add">＋ Add</span>`}<span class="pen" aria-hidden="true">${ICON.edit}</span></button>`;
 }
@@ -199,12 +198,12 @@ function qrelPick(kind) {
   if (SOCIAL[kind]) {
     if (to === S.me) {
       if (p.circle === kind) p.direct = true;   // same circle as who they came through: mark them as mine too
-      else if (p.circle === 'family' && !pathTo(id)) p.circle = kind;
+      else if ((p.circle === 'family' || !p.circle) && !pathTo(id)) p.circle = kind;   // a loose relative, or someone not linked yet
       else { p.also = p.also || []; p.also = p.also.includes(kind) ? p.also.filter(x => x !== kind) : [...p.also, kind]; }
     }
     else if (!hasEdge(e => e.type === 'social' && [e.a, e.b].includes(id) && [e.a, e.b].includes(to))) {
       const e = { id: uid(), type:'social', a:to, b:id, kind };
-      if (p.circle === 'family' && !pathTo(id)) { e.pc = { who: id, c: p.circle }; p.circle = kind; }
+      if ((p.circle === 'family' || !p.circle) && !pathTo(id)) { e.pc = { who: id, c: p.circle }; p.circle = kind; }
       S.edges.push(e);
     }
   } else {
@@ -212,6 +211,8 @@ function qrelPick(kind) {
     const wasFamily = p.circle === 'family';
     addLink(id, kind, to);
     if (!wasFamily && p.circle !== 'family' && S.people[to].circle !== 'family') { /* keep their own circle */ }
+    if (!p.circle) p.circle = S.people[to].circle || 'family';   // not linked yet: now part of the same circle as who they’re linked to
+    if (!S.people[to].circle) S.people[to].circle = p.circle;
   }
   save(); rerender();
   const label = SOCIAL[kind] ? (to === S.me ? `Now your ${SOCIAL[kind][2]}` : `Linked to ${S.people[to].name}`) : `${FAM_RELS.find(r => r[0] === kind)[1]} of ${to === S.me ? 'you' : S.people[to].name}`;
@@ -226,6 +227,8 @@ function pgPerson(c) {
       ${lang === 'both' ? `<span class="en">${esc(k.custom ? k.en : k.tl + ', ' + k.en)}</span>` : lang === 'ta' && !k.custom ? `<span class="en">${esc(k.tl)}</span>` : ''}
       ${k.desc ? `<span class="desc">${esc(k.desc)}</span>` : ''}${k.custom ? `<span class="desc">Standard term: ${esc(k.ta)} (${esc(k.tl)})</span>` : ''}</div>`;
   }
+  if (!isMe && !p.circle) call = `<div class="pov-note unl-note"><b>Not linked yet</b><span>Who is ${esc(p.name)}? Link them to you or to someone in your family, or mark them as a friend.</span>
+    ${c.qrel ? '' : `<button class="btn-s p" data-act="qrel-open">Say who they are</button>`}</div>`;
   const act = (a, ic, l) => `<button data-act="${a}" data-id="${esc(id)}"><span class="ic">${ic}</span>${l}</button>`;
   const acts = [];
   if (p.phone) {
@@ -258,7 +261,7 @@ function pgPerson(c) {
   const sexBtn = (g, l) => `<button class="btn-s" data-act="set-gender" data-id="${esc(id)}" data-g="${g}">${l}</button>`;
   return bar('') + headCard(id, c) + `
     ${call}
-    ${!p.gender ? `<div class="pov-note" style="margin-top:14px;text-align:center">${esc(p.name)}’s gender isn’t saved, so some Tamil words may be wrong.<div class="qbtns" style="justify-content:center">${sexBtn('m', 'Male')}${sexBtn('f', 'Female')}</div></div>` : ''}
+    ${!p.gender && (p.circle || isMe) ? `<div class="pov-note" style="margin-top:14px;text-align:center">${esc(p.name)}’s gender isn’t saved, so some Tamil words may be wrong.<div class="qbtns" style="justify-content:center">${sexBtn('m', 'Male')}${sexBtn('f', 'Female')}</div></div>` : ''}
     <div class="acts">${acts.join('')}</div>
     <section class="card"><h3>Important dates</h3>
       ${yearly.length || once.length ? `<div class="rows">${yearly.map(x => dateRow(x, x.kind === 'birthday' ? 'Birthday' : x.title, x.kind === 'birthday' ? 'dob' : x.kind === 'memorial' ? 'dod' : '')).join('')}${once.map(momentRow).join('')}</div>` : `<p class="muted" style="margin:0">No dates yet.</p>`}
@@ -318,7 +321,7 @@ function pgEdit(c) {
   return bar(title) + `<div id="pf" data-id="">
     <input type="hidden" id="f-rel" value=""><input type="hidden" id="f-circle" value="${esc(preCircle)}">
     <div class="photo-pick"><label aria-label="Choose photo"><span id="photoPrev">${avatar(blankPerson('new', {}), 'xl')}</span><span class="cam">${ICON.camera}</span><input type="file" accept="image/*" id="photoIn" hidden></label></div>
-    <div class="ct-row">${contactBtn()}</div>
+    ${contactBtn()}<div class="ct-help">${contactHelp()}</div>
     <label class="fld big">Name<input name="name" value="" autocomplete="off" placeholder="Their name"></label>
     <label class="fld">Name in Tamil <span class="hint">Optional</span><input name="tamilName" value="" class="ta" autocomplete="off"></label>
     <div class="fld"><span>Gender <span class="hint">Required, so the Tamil words come out right</span></span><div class="seg"><button type="button" data-act="pick-gender" data-id="m" aria-pressed="true">Male</button><button type="button" data-act="pick-gender" data-id="f" aria-pressed="false">Female</button></div><input type="hidden" name="gender" value="m"></div>
@@ -472,10 +475,12 @@ function savePerson() {
   f.querySelectorAll('input.lv[data-pick]').forEach(resolvePick);
   p.likes = [...f.querySelectorAll('.like-row')].map(r => ({ cat:r.querySelector('.lc').value.trim() || 'Other', val:r.querySelector('.lv').value.trim() })).filter(l => l.val);
   for (const l of links) {
+  if (famL && !p.circle) p.circle = 'family';   // a relative of someone not linked yet
     if (l.rel) addLink(id, l.rel, l.to);
     else if (!hasEdge(e => e.type === 'social' && [e.a, e.b].includes(id) && [e.a, e.b].includes(l.to))) S.edges.push({ id: uid(), type:'social', a:l.to, b:id, kind:l.social });
   }
   save(); pendingPhoto = null; pendingLinks = [];
+  for (const l of links) if (l.rel && !S.people[l.to].circle) S.people[l.to].circle = 'family';   // linking to them makes them family too
   ui.stack.pop(); ui.stack.push({ p:'person', id });
   render(); window.scrollTo(0, 0);
   toast(`Added ${p.name}`);
@@ -501,12 +506,19 @@ const contactPickOk = () => !contactPickFailed && 'contacts' in navigator && typ
 // Asked once, ahead of time: select() must be called straight from the tap, with nothing awaited before it,
 // or Chrome no longer counts it as coming from the tap and refuses to open the picker.
 if (contactPickOk() && typeof navigator.contacts.getProperties === 'function') navigator.contacts.getProperties().then(p => { contactProps = p; }, () => {});
-function contactBtn() {
-  if (contactPickOk()) return `<button type="button" class="chip" data-act="contact-pick">📇 From contacts</button><div id="ctTels"></div>`;
+// The button: a wide one under the photo on Add person, or a small icon beside the Phone box (small = true)
+function contactBtn(small) {
+  const pick = contactPickOk();
+  const inner = small ? ICON.contacts : `<span class="ic">${ICON.contacts}</span><span class="tx"><b>${pick ? 'Fill from phone contacts' : 'Fill from a contact card'}</b><small>${pick ? 'Name, number and photo' : 'A .vcf file saved from your Contacts app'}</small></span>`;
+  const attrs = `class="${small ? 'ct-ic' : 'ct-btn'}"${small ? ` aria-label="${pick ? 'Pick from phone contacts' : 'Pick a contact card'}"` : ''}`;
+  return pick ? `<button type="button" ${attrs} data-act="contact-pick">${inner}</button>`
+    : `<label ${attrs}>${inner}<input type="file" accept=".vcf,text/vcard,text/x-vcard" id="vcfIn" hidden></label>`;
+}
+// Below the button: the "Which number?" choice, and how to make a contact card when the picker can't be used
+function contactHelp() {
   const how = /android/i.test(navigator.userAgent) ? 'On Android: Contacts › the person › ⋮ › Share › as a file (.vcf), save it, then pick it here.'
     : 'On iPhone: Contacts › the person › Share Contact › Save to Files, then pick it here.';
-  return `<label class="chip ct-file">📇 From contact card<input type="file" accept=".vcf,text/vcard,text/x-vcard" id="vcfIn" hidden></label><div id="ctTels"></div>
-    <p class="hint-line ct-hint">${how}</p>`;
+  return `<div id="ctTels"></div>${contactPickOk() ? '' : `<p class="hint-line ct-hint">${how}</p>`}`;
 }
 // Plain digits; Indian mobile numbers lose +91 / 0 so they match what people type (phoneLinks adds 91 back for WhatsApp)
 function cleanTel(t) {
@@ -526,7 +538,8 @@ function pickContact() {
   }, err => {
     console.warn('Contact picker refused:', err);
     contactPickFailed = true;
-    document.querySelectorAll('.ct-row').forEach(r => { r.innerHTML = contactBtn(); });
+    document.querySelectorAll('[data-act="contact-pick"]').forEach(b => { b.outerHTML = contactBtn(b.classList.contains('ct-ic')); });
+    document.querySelectorAll('.ct-help').forEach(h => { h.innerHTML = contactHelp(); });
     toast(`Your phone didn’t open contacts (${(err && (err.name || err.message)) || 'unknown'}). Use a contact card instead, or type the details.`);
   }).finally(() => { contactBusy = false; });
 }
@@ -539,16 +552,16 @@ function readVcf(inp) {
     useContact(ct);
   }, () => toast('That file couldn’t be opened.'));
 }
-// Reads the first contact in a vCard file (2.1, 3.0 or 4.0): name, phone numbers and an embedded photo
-function parseVcf(text) {
-  const lines = String(text).replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
-  const out = { name: '', tels: [], photo: null };
-  let inCard = false, n = '';
+// Reads every contact in a vCard file (2.1, 3.0 or 4.0): name, phone numbers and an embedded photo
+const parseVcf = text => parseVcfAll(text)[0] || { name: '', tels: [], photo: null };
+function parseVcfAll(text) {
+  const lines = String(text).replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n'), cards = [];
+  let out = null, n = '';
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
-    if (/^BEGIN:VCARD$/i.test(line.trim())) { inCard = true; continue; }
-    if (/^END:VCARD$/i.test(line.trim())) { if (inCard) break; continue; }
-    if (!inCard) continue;
+    if (/^BEGIN:VCARD$/i.test(line.trim())) { out = { name: '', tels: [], photo: null }; n = ''; continue; }
+    if (/^END:VCARD$/i.test(line.trim())) { if (out) { if (!out.name) out.name = n; cards.push(out); } out = null; continue; }
+    if (!out) continue;
     const at = line.indexOf(':'); if (at < 0) continue;
     const params = line.slice(0, at).split(';'), key = params[0].replace(/^.*\./, '').toUpperCase(), P = params.slice(1).join(';').toUpperCase();
     if (/QUOTED-PRINTABLE/.test(P)) while (line.endsWith('=') && i + 1 < lines.length) line = line.slice(0, -1) + lines[++i];   // soft line breaks
@@ -567,8 +580,7 @@ function parseVcf(text) {
       } catch { /* a broken photo is skipped, the rest still comes through */ }
     }
   }
-  if (!out.name) out.name = n;
-  return out;
+  return cards;
 }
 function qpDecode(s, charset) {
   const bytes = [];
@@ -601,6 +613,99 @@ function contactDup(t, self) {
 }
 
 /* ---------- profile photo: preview and adjust before it is used ---------- */
+/* ---------- many people at once from contacts: saved as they are, linked later ---------- */
+// The picked contacts wait here while you tick who to add. They are not kept in the address,
+// so a refresh on the review page goes back to People.
+let importItems = null;
+function importBtn(small) {
+  const pick = contactPickOk();
+  if (small) {
+    const lbl = pick ? 'Add from contacts' : 'Add from a contacts file';
+    return pick ? `<button class="icon-btn" data-act="import-pick" aria-label="${lbl}">${ICON.contacts}</button>`
+      : `<label class="icon-btn" aria-label="${lbl}" style="cursor:pointer">${ICON.contacts}<input type="file" accept=".vcf,text/vcard,text/x-vcard" class="vcfMany" multiple hidden></label>`;
+  }
+  const inner = `<span class="ic">${ICON.contacts}</span><span class="tx"><b>${pick ? 'Add many from contacts' : 'Add many from a contacts file'}</b><small>${pick ? 'Pick several people. Say who they are later.' : 'A .vcf file with one or many contacts'}</small></span>`;
+  return pick ? `<button type="button" class="ct-btn" data-act="import-pick">${inner}</button>`
+    : `<label class="ct-btn">${inner}<input type="file" accept=".vcf,text/vcard,text/x-vcard" class="vcfMany" multiple hidden></label>`;
+}
+function importPick() {
+  if (contactBusy) return;
+  contactBusy = true;
+  const props = ['name', 'tel'].concat(contactProps && contactProps.includes('icon') ? ['icon'] : []);
+  let ask;
+  try { ask = navigator.contacts.select(props, { multiple: true }); } catch (err) { ask = Promise.reject(err); }
+  ask.then(got => openImport((got || []).map(c => ({ name: (c.name || []).find(Boolean) || '', tels: (c.tel || []).map(cleanTel), photo: (c.icon || [])[0] || null }))), err => {
+    console.warn('Contact picker refused:', err);
+    contactPickFailed = true; rerender();
+    toast(`Your phone didn’t open contacts (${(err && (err.name || err.message)) || 'unknown'}). Use a contacts file instead.`);
+  }).finally(() => { contactBusy = false; });
+}
+function readVcfMany(inp) {
+  const files = [...inp.files]; if (!files.length) return;
+  Promise.all(files.map(f => f.text())).then(ts => { inp.value = ''; openImport(ts.flatMap(parseVcfAll)); }, () => toast('That file couldn’t be opened.'));
+}
+// A contact photo as a small square, like a photo picked by hand
+function photoThumb(blob) {
+  if (!blob || typeof createImageBitmap !== 'function') return Promise.resolve('');
+  return createImageBitmap(blob).then(b => {
+    const s = Math.min(b.width, b.height), out = Math.min(CROP_OUT, s), cv = document.createElement('canvas');
+    cv.width = cv.height = out;
+    cv.getContext('2d').drawImage(b, (b.width - s) / 2, (b.height - s) / 2, s, s, 0, 0, out, out);
+    return cv.toDataURL('image/jpeg', 0.82);
+  }).catch(() => '');
+}
+// One number per person: the first mobile, otherwise the first number
+const bestTel = tels => tels.find(t => /^[6-9]\d{9}$/.test(t)) || tels[0] || '';
+const normName = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+async function openImport(list) {
+  const seen = new Set(), items = [];
+  for (const c of list) {
+    const tels = [...new Set(c.tels.filter(t => t.replace(/\D/g, '').length >= 5))], phone = bestTel(tels), name = (c.name || '').trim() || phone;
+    if (!name) continue;
+    const key = phone || 'n:' + normName(name);
+    if (seen.has(key)) continue; seen.add(key);
+    const dup = Object.values(S.people).find(p => (phone && p.phone && cleanTel(p.phone) === phone) || normName(p.name) === normName(name));
+    items.push({ name, phone, more: tels.length - 1, photo: c.photo, dup: dup ? dup.id : '' });
+  }
+  if (!items.length) { if (list.length) toast('No one with a name or number in what you picked'); return; }
+  await Promise.all(items.map(async x => { x.photo = await photoThumb(x.photo); }));
+  importItems = items;
+  push('import');
+}
+function pgImport() {
+  const items = importItems || [], n = items.filter(x => !x.dup).length;
+  const row = (x, i) => `<label class="pk"><input type="checkbox" value="${i}"${x.dup ? '' : ' checked'}>${avatar(blankPerson('imp' + i, { name: x.name, photo: x.photo }))}
+    <span class="tx"><b>${esc(x.name)}</b><small class="muted">${esc([x.phone && x.phone !== x.name ? x.phone + (x.more ? ` (+${x.more} more)` : '') : x.phone ? '' : 'No number',
+      x.dup ? `Already saved as ${x.dup === S.me ? 'you' : S.people[x.dup].name}` : ''].filter(Boolean).join(' · '))}</small></span></label>`;
+  return bar('Add from contacts') + `<p class="hint-line">Each person is saved with their name, number and photo, under <b>Not linked yet</b> on People. Open them later to say who they are.</p>
+    <div class="imp-tools"><span class="muted" id="impN">${items.length} picked</span><button type="button" class="link-btn" data-act="imp-all" style="margin:0">${n === items.length ? 'Untick all' : 'Tick all'}</button></div>
+    <div class="pick imp" id="impList" style="max-height:none">${items.map(row).join('')}</div>
+    <div class="savebar"><div class="in"><button class="btn-p" data-act="imp-save" id="impSave">${impLabel(n)}</button></div></div>`;
+}
+const impLabel = n => n ? `Add ${n} ${n === 1 ? 'person' : 'people'}` : 'Tick who to add';
+function impCount() {
+  const boxes = [...document.querySelectorAll('#impList input')], n = boxes.filter(b => b.checked).length;
+  $('#impSave').textContent = impLabel(n);
+  const t = document.querySelector('[data-act="imp-all"]'); if (t) t.textContent = n === boxes.length ? 'Untick all' : 'Tick all';
+}
+function impAll() {
+  const boxes = [...document.querySelectorAll('#impList input')], on = !boxes.every(b => b.checked);
+  boxes.forEach(b => { b.checked = on; }); impCount();
+}
+function impSave() {
+  const picked = [...document.querySelectorAll('#impList input:checked')].map(b => importItems[+b.value]).filter(Boolean);
+  if (!picked.length) { toast('Tick at least one person'); return; }
+  for (const x of picked) {
+    const id = uid();
+    S.people[id] = blankPerson(id, { name: x.name, phone: x.phone, photo: x.photo || '', circle: '', gender: '' });
+  }
+  importItems = null; save();
+  ui.stack.pop();
+  if (cur().p === 'people') { cur().f = 'all'; render(); } else openTab('people');
+  setTimeout(() => $('#unl')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 350);
+  toast(`Added ${picked.length} ${picked.length === 1 ? 'person' : 'people'} under Not linked yet`);
+}
+
 // Drag to move, pinch / wheel / slider to zoom, ⟳ to turn. The circle shows exactly what is kept.
 let photoCrop = null;
 const CROP_OUT = 240;   // saved size, in pixels

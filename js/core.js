@@ -96,6 +96,7 @@ const ICON = {
   more: sv('<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>'),
   plus: sv('<path d="M12 5v14M5 12h14"/>'),
   phone: sv('<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'),
+  contacts: sv('<rect x="5" y="3" width="15" height="18" rx="2.5"/><circle cx="12.5" cy="10" r="2.6"/><path d="M8.5 16.5c.8-1.8 2.2-2.7 4-2.7s3.2.9 4 2.7M3 7.5h3.5M3 12h3.5M3 16.5h3.5"/>'),
   chat: sv('<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19.1z"/>'),
   camera: sv('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
   x: sv('<path d="M6 6l12 12M18 6L6 18"/>'),

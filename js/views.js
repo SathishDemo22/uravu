@@ -45,8 +45,10 @@ function pplItem(p, n = 0) {
 function personRow(p, extra = '') {
   const bd = p.dob && !p.dead ? nextOcc(p.dob) : null;
   const badge = bd && bd.days <= 14 ? `<span class="badge${bd.days === 0 ? ' hot' : ''}">${bd.days === 0 ? '🎂 Today' : '🎂 ' + bd.days + 'd'}</span>` : '';
+  // someone not linked yet: their number says more than “Not linked yet”
+  const t2 = !p.circle && p.id !== S.me ? esc(p.phone || 'Not linked yet') : termLine(kinOf(p.id)) + (p.dead ? ', passed away' : '');
   return `<button class="r" data-act="person" data-id="${esc(p.id)}">${avatar(p)}
-    <span class="tx"><span class="t1">${esc(p.id === S.me ? p.name + ' (you)' : p.name)}</span><span class="t2">${termLine(kinOf(p.id))}${p.dead ? ', passed away' : ''}</span>${extra}</span>${badge}</button>`;
+    <span class="tx"><span class="t1">${esc(p.id === S.me ? p.name + ' (you)' : p.name)}</span><span class="t2">${t2}</span>${extra}</span>${badge}</button>`;
 }
 let inSheet = false;   // true while a page is being drawn inside a bottom sheet
 const bar = (title, right = '') => inSheet
@@ -134,8 +136,16 @@ function pgPeople(c) {
   let list = Object.values(S.people);
   if (f.startsWith('g:')) list = list.filter(p => (p.groups || []).includes(f.slice(2)));
   else if (f !== 'all') list = list.filter(p => p.circle === f || (p.also || []).includes(f));
+  // people brought in from contacts and not linked to anyone yet get their own list at the bottom
+  const unl = f === 'all' ? list.filter(p => p.id !== S.me && !p.circle) : [];
+  if (f === 'all') list = list.filter(p => p.id === S.me || p.circle);
   list.sort((a, b) => (a.id === S.me ? -1 : b.id === S.me ? 1 : a.name.localeCompare(b.name)));
-  return bar('People', `<button class="icon-btn" data-act="new" data-id="" aria-label="Add person">${ICON.addPerson}</button>`) +
+  unl.sort((a, b) => a.name.localeCompare(b.name));
+  const unlSec = f !== 'all' ? '' : `<section class="unl" id="unl">
+    ${unl.length ? `<h3>Not linked yet <span class="n">${unl.length}</span></h3><p class="hint-line">Open someone to say who they are. They move up into your family or friends once they’re linked.</p>
+      <div class="rows">${unl.map(p => personRow(p)).join('')}</div>` : ''}
+    ${importBtn()}</section>`;
+  return bar('People', `<span class="bar-btns">${importBtn(true)}<button class="icon-btn" data-act="new" data-id="" aria-label="Add person">${ICON.addPerson}</button></span>`) +
     `<div class="chips">${chip('all', 'Everyone')}${CIRCLES.map(x => chip(x[0], x[1])).join('')}${groups.map(g => chip('g:' + g, esc(g))).join('')}</div>
     <div class="rows">${!list.length ? `<p class="empty">No one here yet.</p>` : SOCIAL[f] ? (() => {
       // friends/colleagues: each person I know, with the people I know through them tucked underneath
@@ -147,7 +157,7 @@ function pgPeople(c) {
       }
       const rest = list.filter(p => !shown.has(p.id));
       return out.join('') + rest.map(p => personRow(p)).join('');
-    })() : list.map(p => personRow(p)).join('')}</div>`;
+    })() : list.map(p => personRow(p)).join('')}</div>${unlSec}`;
 }
 function pgDates(c) {
   const tab = c.tab || 'up';

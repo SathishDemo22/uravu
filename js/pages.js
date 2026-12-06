@@ -289,7 +289,7 @@ function pgFuncAdd(c) {
   return bar('Add guests') + `<p class="hint-line">${esc(f.title)}</p>
     <label class="pill" style="margin:8px 0">${ICON.search}<input id="faq" type="search" placeholder="Search names" autocomplete="off" aria-label="Search names"></label>
     ${bulk.length || groups.length ? `<p class="subh" style="margin:6px 0">Select a whole group</p><div class="chips wrap" style="margin-bottom:8px">${bulk.map(([v, l, n]) => `<button class="chip" data-act="fa-bulk" data-id="${v}">${l} (${n})</button>`).join('')}${groups.map(g => `<button class="chip" data-act="fa-bulk" data-id="${esc('g:' + g)}">${esc(g)}</button>`).join('')}</div>` : ''}
-    ${ppl.length ? `<div class="pick" id="faList" style="max-height:none">${CIRCLES.map(([cv, cl]) => sec(cv, cl)).join('')}</div>` : `<p class="empty">Everyone you\u2019ve saved is already on this guest list.</p>`}
+    ${ppl.length ? `<div class="pick" id="faList" style="max-height:none">${CIRCLES.map(([cv, cl]) => sec(cv, cl)).join('')}${sec('', 'Not linked yet')}</div>` : `<p class="empty">Everyone you\u2019ve saved is already on this guest list.</p>`}
     <div class="fld"><span>Someone not saved yet? <span class="hint">Add just their name to the list</span></span><div style="display:flex;gap:8px"><input id="faName" placeholder="e.g. Neighbour Raman family" autocomplete="off" aria-label="Guest name"><button class="btn-s" data-act="fa-name" style="flex:none">Add</button></div></div>
     <div class="savebar"><div class="in"><button class="btn-p" data-act="fa-save" id="faSave">${(n => n ? `Add ${n} guest${n === 1 ? '' : 's'}` : 'Add guests')(ppl.filter(p => sel.has(p.id)).length)}</button></div></div>`;
 }
