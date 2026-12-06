@@ -88,7 +88,8 @@ function save(quiet) {
 function ageCmp(y, x) { // is y elder ('e') or younger ('y') than x?
   for (const e of S.edges) if (e.type === 'sibling' && e.elder && ((e.a === x && e.b === y) || (e.a === y && e.b === x))) return e.elder === y ? 'e' : 'y';
   const py = S.people[y], px = S.people[x];
-  if (py.dob && px.dob && py.dob !== px.dob) return py.dob < px.dob ? 'e' : 'y';
+  const by = dparts(py.dob), bx = dparts(px.dob);   // only birthdays with a year can say who is older
+  if (by?.y && bx?.y) { if (by.y !== bx.y) return by.y < bx.y ? 'e' : 'y'; if (by.m && bx.m && py.dob !== px.dob) return py.dob < px.dob ? 'e' : 'y'; }
   if (x === S.me && py.relAge) return py.relAge === 'elder' ? 'e' : 'y';
   if (y === S.me && px.relAge) return px.relAge === 'elder' ? 'y' : 'e';
   return '?';
@@ -382,11 +383,23 @@ const kinOf = id => { const key = ego() + '|' + id; return kc[key] || (kc[key] =
 
 /* ---------- dates ---------- */
 function today() { const d = new Date(); d.setHours(0,0,0,0); return d; }
+// A birthday or anniversary may be the whole date (1990-08-14), the day and month only (--08-14), or the year only (1990)
+function dparts(on) {
+  const s = String(on || '');
+  let r = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (r) return { y:+r[1], m:+r[2], d:+r[3] };
+  r = /^--(\d{2})-(\d{2})$/.exec(s); if (r) return { y:0, m:+r[1], d:+r[2] };
+  r = /^(\d{4})$/.exec(s); if (r) return { y:+r[1], m:0, d:0 };
+  return null;
+}
+const hasDay = on => !!dparts(on)?.m;    // can come round every year
+const hasYear = on => !!dparts(on)?.y;   // can say how many years
+const recurs = x => !!x.yearly && hasDay(x.on);
+// only for a date with a day and month; years is 0 when the year isn't known
 function nextOcc(on) {
-  const [y, m, d] = on.split('-').map(Number), t = today();
+  const { y, m, d } = dparts(on), t = today();
   let n = new Date(t.getFullYear(), m-1, d);
   if (n < t) n = new Date(t.getFullYear()+1, m-1, d);
-  return { date:n, days:Math.round((n - t) / 864e5), years:n.getFullYear() - y };
+  return { date:n, days:Math.round((n - t) / 864e5), years: y ? n.getFullYear() - y : 0 };
 }
 function allDates() {
   const list = [];
@@ -397,8 +410,50 @@ function allDates() {
   for (const e of S.events) list.push(Object.assign({ kind:e.type }, e));
   return list;
 }
-const upcoming = () => allDates().filter(x => x.yearly && x.on).map(x => Object.assign({}, x, nextOcc(x.on))).sort((a, b) => a.days - b.days);
-const fmtDate = on => { if (!on) return ''; const [y, m, d] = on.split('-').map(Number); return `${d} ${MONTHS[m-1]} ${y}`; };
+const upcoming = () => allDates().filter(recurs).map(x => Object.assign({}, x, nextOcc(x.on))).sort((a, b) => a.days - b.days);
+const fmtDate = on => { const p = dparts(on); if (!p) return ''; return p.m ? `${p.d} ${MONTHS[p.m-1]}${p.y ? ' ' + p.y : ''}` : String(p.y); };
+
+/* ---------- a date box where the year, or the day and month, may not be known ---------- */
+const DF_MODES = [['full', 'Full date'], ['md', 'Day & month'], ['y', 'Year only']];
+const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// attrs go on the full-date box (its id or name), so a whole date reads like a plain date box
+function dateField(attrs, on, label) {
+  const p = dparts(on) || { y:0, m:0, d:0 }, mode = p.m && !p.y ? 'md' : p.y && !p.m ? 'y' : 'full';
+  const row = (m, cls, inner) => `<div class="df-row${cls}" data-m="${m}"${mode === m ? '' : ' hidden'}>${inner}</div>`;
+  const opt = (v, l, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${l}</option>`;
+  return `<div class="dfw" data-mode="${mode}">
+    <div class="seg sm df-seg" role="group" aria-label="${esc(label)}: what you know">${DF_MODES.map(([k, l]) => `<button type="button" data-act="df-mode" data-id="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
+    ${row('full', '', `<input type="date" ${attrs} value="${p.y && p.m ? esc(on) : ''}" aria-label="${esc(label)}">`)}
+    ${row('md', ' md', `<select class="df-d" aria-label="Day">${opt('', 'Day')}${Array.from({ length: 31 }, (_, i) => opt(i + 1, i + 1, p.d === i + 1)).join('')}</select><select class="df-m" aria-label="Month">${opt('', 'Month')}${MONTHS.map((l, i) => opt(i + 1, l, p.m === i + 1)).join('')}</select>`)}
+    ${row('y', '', `<input class="df-y" inputmode="numeric" maxlength="4" placeholder="Year, e.g. 1985" value="${p.y || ''}" aria-label="Year" autocomplete="off">`)}
+  </div>`;
+}
+// switching keeps what was typed: a whole date fills the day, month and year boxes, and they fill it back
+function dfMode(w, mode) {
+  const full = w.querySelector('input[type=date]'), d = w.querySelector('.df-d'), m = w.querySelector('.df-m'), y = w.querySelector('.df-y');
+  if (w.dataset.mode === 'full') { const fp = dparts(full.value); if (fp) { d.value = String(fp.d); m.value = String(fp.m); y.value = String(fp.y); } }
+  else if (d.value && m.value && /^\d{4}$/.test(y.value.trim())) full.value = `${y.value.trim()}-${pad(m.value)}-${pad(d.value)}`;
+  w.dataset.mode = mode;
+  w.querySelectorAll('.df-row').forEach(r => { r.hidden = r.dataset.m !== mode; });
+  w.querySelectorAll('[data-act="df-mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === mode)));
+  w.querySelector(`.df-row[data-m="${mode}"] :is(input, select)`)?.focus();
+}
+// { on } ('' when left empty) or { err }
+function readDate(w) {
+  if (!w) return { on: '' };
+  if (w.dataset.mode === 'y') {
+    const v = w.querySelector('.df-y').value.trim();
+    return !v ? { on: '' } : /^\d{4}$/.test(v) && +v >= 1800 && +v <= 2200 ? { on: v } : { err: 'Type the year as 4 numbers, like 1985.' };
+  }
+  if (w.dataset.mode === 'md') {
+    const d = +w.querySelector('.df-d').value, m = +w.querySelector('.df-m').value;
+    if (!d && !m) return { on: '' };
+    if (!d || !m) return { err: 'Choose both the day and the month.' };
+    if (d > MONTH_DAYS[m - 1]) return { err: `${MONTHS[m - 1]} has no day ${d}.` };
+    return { on: `--${pad(m)}-${pad(d)}` };
+  }
+  return { on: w.querySelector('input[type=date]').value };
+}
 const lifeTxt = p => 'Passed away' + (p.dod ? ' on ' + fmtDate(p.dod) : '') + (p.dob ? ', born ' + fmtDate(p.dob) : '');
 const whenTxt = d => d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`;
 const isSoon = x => x.days <= Math.max(x.remind ?? 3, 1);
@@ -414,12 +469,21 @@ function dateRow(x, label, field) {
     <span class="tx"><span class="t1">${esc(label || x.title)}</span><span class="t2">${esc([extraTxt(x), names].filter(Boolean).join(', '))}</span></span>
     <span class="when">${whenTxt(x.days)}</span></button>`;
 }
+// the box on the left of a date row: day over month, or just the year when that is all that's known
+const calBox = p => p.m ? `<span class="cal"><b>${p.d}</b><small>${MONTHS[p.m - 1]}${p.y ? ' ' + String(p.y).slice(2) : ''}</small></span>` : `<span class="cal yr"><b>${p.y}</b><small>Year</small></span>`;
 function momentRow(e) {
-  const y = today().getFullYear() - Number(e.on.slice(0, 4));
+  const p = dparts(e.on) || { y:0, m:0, d:0 }, y = p.y ? today().getFullYear() - p.y : null;
   return `<button class="r" data-act="event-edit" data-id="${esc(e.id)}">
-    <span class="cal"><b>${Number(e.on.slice(8))}</b><small>${MONTHS[Number(e.on.slice(5, 7)) - 1]} ${e.on.slice(2, 4)}</small></span>
+    ${calBox(p)}
     <span class="tx"><span class="t1">${esc(e.title)}</span><span class="t2">${esc(e.people.map(id => S.people[id]?.name).filter(Boolean).join(', '))}</span></span>
-    <span class="when">${y <= 0 ? 'This year' : y + (y === 1 ? ' year ago' : ' years ago')}</span></button>`;
+    <span class="when">${y === null ? '' : y <= 0 ? 'This year' : y + (y === 1 ? ' year ago' : ' years ago')}</span></button>`;
+}
+// a birthday with only the year saved: it can't come round, so it shows as the year they were born
+function bornRow(p) {
+  const y = dparts(p.dob).y, n = today().getFullYear() - y;
+  return `<button class="r" data-act="qf-open" data-id="dob">${calBox({ y, m:0, d:0 })}
+    <span class="tx"><span class="t1">Birthday</span><span class="t2">Born in ${y}, day not saved</span></span>
+    <span class="when">${n > 0 ? `Turns ${n} this year` : ''}</span></button>`;
 }
 function upCard(x) {
   const ps = x.people.map(id => S.people[id]).filter(Boolean);

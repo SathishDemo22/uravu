@@ -145,6 +145,8 @@ await test('Morning reminders: the server picks the right dates and words', asyn
   eq(digest({ people: { me: people.me }, me: 'me', today: '2026-11-25' }), [], 'six days before: nothing');
   eq(digest({ people: { me: people.me }, me: 'me', today: '2026-12-01' }).map(x => x.text), ['Today: Your birthday 🎂'], 'your own birthday, no age');
   eq(nextOcc('2000-02-29', '2027-02-27').days, 2, '29 Feb in a short year comes on 1 Mar, like the app');
+  eq(digest({ people: { a: { name: 'Ravi', dob: '--12-01' }, b: { name: 'Uma', dob: '1990' } }, events: [{ title: 'Wedding anniversary', type: 'anniversary', on: '--11-24', yearly: true, people: ['a'] }, { title: 'Moved house', on: '--11-24', yearly: false, people: ['a'] }], me: 'me', today: '2026-11-24' }).map(x => x.text),
+    ['Today: Wedding anniversary (Ravi)', 'In 7 days: Ravi’s birthday 🎂 (1 Dec)'], 'day and month only: reminded, no years; a year alone or a one-time date with no year: not');
   eq(digest({ docDues: [{ on: '2026-11-24', remind: 30, what: 'Passport', label: 'Passport', owner: 'appa' }], people, me: 'me', today: '2026-11-24' }).find(x => /Passport/.test(x.text)).text, 'Due today: renew Passport for Selvam', 'renewal on the day, for someone else, label not repeated');
   eq(message([]), null, 'nothing due: no notification');
   const m = message(items);
@@ -322,6 +324,35 @@ await test('＋ › Add date: fill the sheet and save', async () => {
   eq(await ev('return S.events.length'), n + 1, 'event saved');
   eq(await ev(`return S.events.at(-1).title + '|' + S.events.at(-1).people.join()`), 'Test day|amma', 'event data');
   eq(await ev('return history.state.d'), 0, 'history in step');
+});
+
+await test('Anniversary with only the day and month, or only the year', async () => {
+  await fresh();
+  // the date form: day and month, every year
+  await touch('#fab'); await touch('.mi[data-go="event-new"]');
+  await ev(`const f = $('#ef'); f.querySelector('[name=title]').value = 'Wedding anniversary'; f.querySelector('.pick input[value="amma"]').checked = true;`);
+  await click('#efOn [data-act="df-mode"][data-id="md"]');
+  await ev(`$('#efOn .df-d').value = '9'; $('#efOn .df-m').value = '6'; $('#ef [name=yearly]').checked = false;`);
+  await ev(`$('#efOn').scrollIntoView({ block: 'center' })`); await shot('05b-date-day-month');
+  await click('#sheet [data-act="save-event"]');
+  ok(await ev(`return /Add the year too/.test($('#err').textContent)`), 'one-time date without a year is refused');
+  await ev(`$('#ef [name=yearly]').checked = true;`); await click('#sheet [data-act="save-event"]'); await sleep(300);
+  const e = await ev(`const e = S.events.at(-1); const u = upcoming().find(x => x.id === e.id); return [e.on, e.yearly, !!u, u && u.years]`);
+  eq(e, ['--06-09', true, true, 0], 'saved without a year, comes round every year, no count of years');
+  // reopen: the day and month boxes are chosen
+  await ev(`H['event-edit'](S.events.at(-1).id)`); await sleep(400);
+  eq(await ev(`return [$('#efOn .dfw').dataset.mode, $('#efOn .df-d').value, $('#efOn .df-m').value]`), ['md', '9', '6'], 'reopens on Day & month');
+  await backGesture();
+  // quick anniversary on the person page: only the year
+  await ev(`H.person('appa')`); await sleep(400);
+  await click('[data-act="qd-open"][data-id="anniversary"]');
+  await click('#qdWhen [data-act="df-mode"][data-id="y"]');
+  await ev(`$('#qdWhen .df-y').value = '1985'; $('#qdWhen').scrollIntoView({ block: 'center' })`); await shot('05c-quick-anniversary-year');
+  await click('[data-act="qd-save"]');
+  const a = await ev(`const e = S.events.at(-1); return [e.on, e.type, upcoming().some(x => x.id === e.id), !!document.querySelector('.r[data-act="event-edit"][data-id="' + e.id + '"] .cal.yr')]`);
+  eq(a, ['1985', 'anniversary', false, true], 'year only: kept, shown with its year, not in the yearly list');
+  // calendar file leaves out a date with no day
+  ok(await ev(`return !icsText().text.includes('event-' + S.events.at(-1).id)`), 'not in the calendar file');
 });
 
 await test('＋ › Add person opens the full form; Add document asks the type in a sheet', async () => {
@@ -616,6 +647,26 @@ await test('Person page: name and every detail change right on the page', async 
   ok(await ev(`return $('#qfIn').type === 'date' && $('#qfIn').value === '1960-03-04'`), 'birthday box opens from the date row');
   await ev(`$('#qfIn').value = '1961-05-06'`); await click('[data-act="qf-save"]');
   eq(await ev('return S.people.appa.dob'), '1961-05-06', 'birthday changed');
+  // only the day and month: still comes round every year, with no age
+  await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
+  await click('#aboutCard [data-act="df-mode"][data-id="md"]');
+  eq(await ev(`return [$('#qfDate .df-d').value, $('#qfDate .df-m').value, $('#qfDate .df-y').value]`), ['6', '5', '1961'], 'switching keeps the day and month');
+  await ev(`$('#qfDate .df-d').value = '29'; $('#qfDate .df-m').value = '2'`); await click('[data-act="qf-save"]');
+  eq(await ev('return S.people.appa.dob'), '--02-29', 'birthday without a year');
+  ok(await ev(`const r = upcoming().find(x => x.kind === 'birthday' && x.people[0] === 'appa'); return !!r && r.years === 0 && !/Turns/.test(document.body.innerText.split('Important dates')[1].split('About')[0])`), 'listed every year, no age');
+  // only the year: shown as the year they were born, not in the yearly list
+  await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
+  await click('#aboutCard [data-act="df-mode"][data-id="y"]');
+  await ev(`$('#qfDate .df-y').value = '19'`); await click('[data-act="qf-save"]');
+  eq(await ev('return S.people.appa.dob'), '--02-29', 'a short year is refused');
+  await ev(`$('#qfDate .df-y').value = '1960'`); await click('[data-act="qf-save"]');
+  eq(await ev(`return [S.people.appa.dob, upcoming().some(x => x.kind === 'birthday' && x.people[0] === 'appa'), $('.r[data-act="qf-open"][data-id="dob"] .t2').textContent, $('#aboutCard [data-id="dob"] .ab-v').textContent]`),
+    ['1960', false, 'Born in 1960, day not saved', '1960'], 'birthday with only the year');
+  // remove the birthday
+  await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
+  await click('[data-act="dob-clear"]'); await click('[data-act="dob-clear"]');
+  eq(await ev(`return [S.people.appa.dob, !!$('[data-act="qd-open"][data-id="birthday"]')]`), ['', true], 'birthday removed, Add birthday shows again');
+  await ev(`S.people.appa.dob = '1961-05-06'; save(); rerender();`);
   // taps that save straight away
   await click('#aboutCard [data-act="set-relage"][data-v="elder"]');
   eq(await ev('return S.people.appa.relAge'), 'elder', 'older or younger');

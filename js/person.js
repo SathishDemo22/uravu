@@ -43,15 +43,17 @@ function quickDate(id, c) {
   const sp = spouseOf(id);
   const hint = k === 'anniversary' && sp ? `<p class="hint-line" style="margin:8px 0 0;font-size:.84rem">Saved for ${esc(p.name)} and ${esc(sp === S.me ? 'you' : S.people[sp].name)}.</p>` : '';
   return `<div class="qlike">
-    <div class="qrow" style="grid-template-columns:${k === 'birthday' ? '1fr' : '1.4fr 1fr'}">${k !== 'birthday' ? `<input id="qdTitle" value="${k === 'anniversary' ? 'Wedding anniversary' : ''}" placeholder="${k === 'anniversary' ? 'Wedding anniversary' : 'e.g. First day at work'}" aria-label="What is it">` : ''}<input type="date" id="qdDate" aria-label="Date"></div>
+    ${k !== 'birthday' ? `<div class="qrow" style="grid-template-columns:1fr"><input id="qdTitle" value="${k === 'anniversary' ? 'Wedding anniversary' : ''}" placeholder="${k === 'anniversary' ? 'Wedding anniversary' : 'e.g. First day at work'}" aria-label="What is it"></div>` : ''}<div id="qdWhen">${dateField('id="qdDate"', '', k === 'birthday' ? 'Birthday' : 'Date')}</div>
     ${k !== 'birthday' ? `<label class="switch" style="margin-top:10px;font-size:.9rem">Remember every year<input type="checkbox" id="qdYearly" ${k === 'anniversary' ? 'checked' : ''}></label>` : ''}${hint}
     <div class="qbtns"><button class="btn-s p" data-act="qd-save">Save</button><button class="btn-s" data-act="qd-cancel">Cancel</button>${k !== 'birthday' ? `<button class="btn-s" data-act="event-new" data-id="${esc(id)}">More options</button>` : ''}</div></div>`;
 }
 function qdSave() {
-  const c = cur(), id = c.id, p = S.people[id], k = c.qd, on = $('#qdDate').value;
+  const c = cur(), id = c.id, p = S.people[id], k = c.qd, { on, err } = readDate($('#qdWhen .dfw'));
+  if (err) { toast(err); return; }
   if (!on) { $('#qdDate').focus(); toast('Pick a date first'); return; }
   if (k === 'birthday') { p.dob = on; toast('Birthday saved'); }
   else {
+    if (!hasYear(on) && !$('#qdYearly').checked) { toast('Add the year too, or turn on Remember every year'); return; }
     const title = $('#qdTitle').value.trim() || (k === 'anniversary' ? 'Wedding anniversary' : 'Special moment');
     const people = [id]; const sp = spouseOf(id); if (k === 'anniversary' && sp) people.push(sp);
     S.events.push({ id: uid(), title, type: k, on, yearly: $('#qdYearly').checked, people, remind: k === 'anniversary' ? 7 : 1, note: '' });
@@ -87,6 +89,8 @@ const QF = {
 function fieldRow(id, c, f) {
   const p = S.people[id], [label, type, ph] = QF[f];
   const v = f === 'groups' ? (p.groups || []).join(', ') : p[f] || '';
+  if (c.qf === f && f === 'dob') return `<div class="ab-row ed"><span class="ab-l">${label}</span><div class="qlike" id="qfDate" style="margin-top:6px">${dateField('id="qfIn" class="qin"', v, label)}
+    <div class="qbtns"><button class="btn-s p" data-act="qf-save">Save</button><button class="btn-s" data-act="qf-cancel">Cancel</button>${v ? `<button class="btn-s danger" data-act="dob-clear" data-id="${esc(id)}">Remove birthday</button>` : ''}</div></div></div>`;
   if (c.qf === f) return `<div class="ab-row ed"><label class="ab-l" for="qfIn">${label}</label><div class="qlike" style="margin-top:6px">
     ${f === 'phone' ? `<div class="qtel">` : ''}<input id="qfIn" class="qin${f === 'callAs' ? ' ta' : ''}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off">${f === 'phone' ? `${contactBtn(true)}</div><div class="ct-help">${contactHelp()}</div>` : ''}
     <div class="qbtns"><button class="btn-s p" data-act="qf-save">Save</button><button class="btn-s" data-act="qf-cancel">Cancel</button></div></div></div>`;
@@ -94,7 +98,9 @@ function fieldRow(id, c, f) {
   return `<button class="ab-row" data-act="qf-open" data-id="${f}"><span class="ab-l">${label}</span>${shown ? `<span class="ab-v">${esc(shown)}</span>` : `<span class="ab-v add">＋ Add</span>`}<span class="pen" aria-hidden="true">${ICON.edit}</span></button>`;
 }
 function qfSave() {
-  const c = cur(), p = S.people[c.id], f = c.qf, v = $('#qfIn').value.trim();
+  const c = cur(), p = S.people[c.id], f = c.qf;
+  let v = $('#qfIn').value.trim();
+  if (f === 'dob') { const r = readDate($('#qfDate .dfw')); if (r.err) { toast(r.err); return; } v = r.on; }
   if (f === 'groups') p.groups = v.split(',').map(x => x.trim()).filter(Boolean); else p[f] = v;
   delete c.qf; save(); rerender(); toast('Saved');
 }
@@ -244,10 +250,11 @@ function pgPerson(c) {
   const evs = S.events.filter(e => e.people.includes(id));
   const yearly = [];
   if (p.dead && p.dod) yearly.push(Object.assign({ kind:'memorial', title:'Remembrance day', on:p.dod, people:[id], remind:3 }, nextOcc(p.dod)));
-  if (p.dob && !p.dead) yearly.push(Object.assign({ kind:'birthday', title:'Birthday', on:p.dob, people:[id], remind:7 }, nextOcc(p.dob)));
-  evs.filter(e => e.yearly).forEach(e => yearly.push(Object.assign({ kind:e.type }, e, nextOcc(e.on))));
+  if (p.dob && !p.dead && hasDay(p.dob)) yearly.push(Object.assign({ kind:'birthday', title:'Birthday', on:p.dob, people:[id], remind:7 }, nextOcc(p.dob)));
+  evs.filter(recurs).forEach(e => yearly.push(Object.assign({ kind:e.type }, e, nextOcc(e.on))));
   yearly.sort((a, b) => a.days - b.days);
-  const once = evs.filter(e => !e.yearly).sort((a, b) => b.on.localeCompare(a.on));
+  const once = evs.filter(e => !recurs(e)).sort((a, b) => b.on.localeCompare(a.on));
+  const born = p.dob && !p.dead && !hasDay(p.dob) && hasYear(p.dob) ? bornRow(p) : '';
   // Close family: everyone within 2 links (so in-laws like a son-in-law show too), named from this person’s side
   const near = [];
   {
@@ -264,7 +271,7 @@ function pgPerson(c) {
     ${!p.gender && (p.circle || isMe) ? `<div class="pov-note" style="margin-top:14px;text-align:center">${esc(p.name)}’s gender isn’t saved, so some Tamil words may be wrong.<div class="qbtns" style="justify-content:center">${sexBtn('m', 'Male')}${sexBtn('f', 'Female')}</div></div>` : ''}
     <div class="acts">${acts.join('')}</div>
     <section class="card"><h3>Important dates</h3>
-      ${yearly.length || once.length ? `<div class="rows">${yearly.map(x => dateRow(x, x.kind === 'birthday' ? 'Birthday' : x.title, x.kind === 'birthday' ? 'dob' : x.kind === 'memorial' ? 'dod' : '')).join('')}${once.map(momentRow).join('')}</div>` : `<p class="muted" style="margin:0">No dates yet.</p>`}
+      ${yearly.length || once.length || born ? `<div class="rows">${yearly.map(x => dateRow(x, x.kind === 'birthday' ? 'Birthday' : x.title, x.kind === 'birthday' ? 'dob' : x.kind === 'memorial' ? 'dod' : '')).join('')}${born}${once.map(momentRow).join('')}</div>` : `<p class="muted" style="margin:0">No dates yet.</p>`}
       ${yearly.filter(x => x.kind === 'birthday' || x.kind === 'memorial').map(x => gcalBtn(Object.assign({}, x, { yearly: true, title: x.kind === 'memorial' ? `${p.name}’s remembrance day` : x.title }), x.kind === 'birthday' ? 'Add birthday to Google Calendar' : 'Add remembrance day to Google Calendar')).join('')}
       ${quickDate(id, c)}</section>
     ${aboutCard(id, c)}
@@ -335,8 +342,8 @@ function pgEdit(c) {
       <p class="subh">Not family</p>
       <div class="relgrid" id="othergrid">${otherChips(relTo, preCircle)}</div>
     </section>
-    <div class="two"><label class="fld">Birthday<input type="date" name="dob" value=""></label>
-      <label class="fld">Phone<input type="tel" name="phone" value="" placeholder="For call and WhatsApp" autocomplete="off"></label></div>
+    <div class="fld" id="pfDob"><span>Birthday <span class="hint">Optional. Only the year, or only the day and month, is fine</span></span>${dateField('name="dob"', '', 'Birthday')}</div>
+    <label class="fld">Phone<input type="tel" name="phone" value="" placeholder="For call and WhatsApp" autocomplete="off"></label>
     <div class="fld"><span>Likes</span><div id="likesEdit"></div>
       <div class="chips wrap">${QUICK_CATS.map(cat => `<button type="button" class="chip" data-act="like-add" data-id="${esc(cat)}">${catIcon(cat)} ${esc(cat)}</button>`).join('')}<button type="button" class="chip" data-act="like-add" data-id="">＋ Other</button></div></div>
     <label class="fld">How or where you met <span class="hint">Helpful for friends and new people</span><textarea name="metHow"></textarea></label>
@@ -461,9 +468,10 @@ function savePerson() {
   const famL = links.find(l => l.rel), socL = links.find(l => l.social);
   if (!links.length && !circ) return formErr('Choose who they are, like Father or Friend.');
   for (const l of links) if (l.rel) { const pr = linkProblem('', l.rel, l.to, name); if (pr) return formErr(pr); }
+  const dob = readDate($('#pfDob .dfw')); if (dob.err) return formErr(dob.err);
   const id = uid(); S.people[id] = blankPerson(id);
   const p = S.people[id];
-  Object.assign(p, { name, tamilName:val('tamilName'), nickname:val('nickname'), gender:val('gender'), dob:val('dob'), phone:val('phone'),
+  Object.assign(p, { name, tamilName:val('tamilName'), nickname:val('nickname'), gender:val('gender'), dob:dob.on, phone:val('phone'),
     groups: val('groups').split(',').map(x => x.trim()).filter(Boolean), notes:val('notes'), relAge:val('relAge'), callAs:val('callAs'), metHow:val('metHow') });
   p.dead = val('dead') === '1'; p.dod = p.dead ? val('dod') : '';
   if (famL && (famL.to === S.me || S.people[famL.to].circle === 'family')) p.circle = 'family';
@@ -806,13 +814,13 @@ function pgEvent(c) {
     <input type="hidden" id="f-type" value="${esc(e.type)}"><input type="hidden" id="f-remind" value="${esc(e.remind)}">
     <label class="fld big">What is it?<input name="title" value="${esc(e.title)}" placeholder="e.g. First called me “Appa”" autocomplete="off"></label>
     <div class="fld"><span>Type</span><div class="chips wrap">${pick('type', 'anniversary', 'Anniversary', e.type)}${pick('type', 'milestone', 'Milestone', e.type)}${pick('type', 'other', 'Other', e.type)}</div></div>
-    <label class="fld">Date<input type="date" name="on" value="${esc(e.on)}"></label>
+    <div class="fld" id="efOn"><span>Date <span class="hint">Don’t know it all? Save just the year, or the day and month</span></span>${dateField('name="on"', e.on, 'Date')}</div>
     <label class="switch">Remember it every year<input type="checkbox" name="yearly" ${e.yearly ? 'checked' : ''}></label>
     <div class="fld"><span>Remind me</span><div class="chips wrap">${[[0, 'On the day'], [1, '1 day before'], [3, '3 days before'], [7, '1 week before']].map(([v, l]) => pick('remind', v, l, e.remind)).join('')}</div></div>
     <div class="fld"><span>Who is it about?</span><input id="pfilter" placeholder="Search names" autocomplete="off" aria-label="Search names">
       <div class="pick">${ppl.map(p => `<label class="pk" data-name="${esc((p.name + ' ' + p.tamilName).toLowerCase())}"><input type="checkbox" value="${esc(p.id)}" ${e.people.includes(p.id) ? 'checked' : ''}>${avatar(p)}<span>${esc(p.id === S.me ? 'Me (' + p.name + ')' : p.name)}</span></label>`).join('')}</div></div>
     <label class="fld">Note <span class="hint">Optional</span><textarea name="note">${esc(e.note)}</textarea></label>
-    ${eid && e.on && (e.yearly || daysUntil(e.on) >= 0) ? `<div class="fld"><span>Calendar <span class="hint">${e.yearly ? 'Repeats every year' : 'Just this once'}. Save your changes first.</span></span>${gcalBtn(Object.assign({ kind: e.type }, e))}</div>` : ''}
+    ${eid && (recurs(e) || (hasYear(e.on) && hasDay(e.on) && daysUntil(e.on) >= 0)) ? `<div class="fld"><span>Calendar <span class="hint">${e.yearly ? 'Repeats every year' : 'Just this once'}. Save your changes first.</span></span>${gcalBtn(Object.assign({ kind: e.type }, e))}</div>` : ''}
     ${eid ? `<button class="danger-txt" data-act="del-event" data-id="${esc(eid)}">Delete this date</button>` : ''}
   </div>
   <div class="savebar"><div class="in"><p class="err" id="err" hidden></p><button class="btn-p" data-act="save-event">${eid ? 'Save changes' : 'Save date'}</button></div></div>`;
@@ -822,9 +830,12 @@ function saveEvent() {
   const val = n => (f.querySelector(`[name="${n}"]`)?.value || '').trim();
   const people = [...f.querySelectorAll('.pick input:checked')].map(i => i.value);
   if (!val('title')) return formErr('Add what it is to save.', '[name="title"]');
-  if (!val('on')) return formErr('Pick a date to save.');
+  const { on, err } = readDate($('#efOn .dfw')), yearly = f.querySelector('[name="yearly"]').checked;
+  if (err) return formErr(err);
+  if (!on) return formErr('Pick a date to save.');
+  if (!hasYear(on) && !yearly) return formErr('Add the year too, or turn on Remember it every year.');
   if (!people.length) return formErr('Choose at least one person.');
-  const data = { title:val('title'), type:$('#f-type').value, on:val('on'), yearly:f.querySelector('[name="yearly"]').checked, remind:Number($('#f-remind').value), note:val('note'), people };
+  const data = { title:val('title'), type:$('#f-type').value, on, yearly, remind:Number($('#f-remind').value), note:val('note'), people };
   if (eid) Object.assign(S.events.find(x => x.id === eid), data); else S.events.push(Object.assign({ id: uid() }, data));
   save(); ui.stack.pop(); render(); toast(eid ? 'Saved' : 'Date saved');
 }

@@ -578,15 +578,16 @@ function aiContext() {
     parts.push(`gender: ${p.gender === 'm' ? 'male' : p.gender === 'f' ? 'female' : 'unknown'}`, `circle: ${[p.circle, ...(p.also || [])].join(' + ')}`);
     if ((p.groups || []).length) parts.push(`groups: ${p.groups.join(', ')}`);
     if (p.dead) parts.push('PASSED AWAY (no longer alive)' + (p.dod ? ' on ' + fmtDate(p.dod) : '') + (p.dob ? ', born ' + fmtDate(p.dob) : ''));
-    else if (p.dob) { const n = nextOcc(p.dob); parts.push(`birthday: ${fmtDate(p.dob)} (next one in ${n.days} days, turns ${n.years})`); }
+    else if (p.dob && hasDay(p.dob)) { const n = nextOcc(p.dob); parts.push(`birthday: ${fmtDate(p.dob)} (next one in ${n.days} days${n.years > 0 ? `, turns ${n.years}` : ', birth year not known'})`); }
+    else if (p.dob) parts.push(`born in ${fmtDate(p.dob)} (birthday's day and month not known)`);
     if ((p.likes || []).length) parts.push('likes: ' + p.likes.map(l => `${l.cat}: ${l.val}`).join('; '));
     if (p.metHow) parts.push(`how the user met them: ${p.metHow}`);
     if (p.notes) parts.push(`notes: ${p.notes}`);
     lines.push('- ' + parts.join(' | '));
   }
   const ev = S.events.map(e => {
-    const n = e.yearly ? nextOcc(e.on) : null;
-    return `- ${e.title} | ${fmtDate(e.on)} | ${e.yearly ? `every year, next in ${n.days} days (${n.years} years)` : 'one-time'} | people: ${e.people.map(id => S.people[id]?.name).filter(Boolean).join(', ')}${e.note ? ' | note: ' + e.note : ''}`;
+    const n = recurs(e) ? nextOcc(e.on) : null;
+    return `- ${e.title} | ${fmtDate(e.on)} | ${n ? `every year, next in ${n.days} days${n.years > 0 ? ` (${n.years} years)` : ''}` : e.yearly ? 'every year, only the year is known' : 'one-time'} | people: ${e.people.map(id => S.people[id]?.name).filter(Boolean).join(', ')}${e.note ? ' | note: ' + e.note : ''}`;
   });
   const docs = (S.docs || []).map(d => { const lt = latestTerm(d); return `- ${dt(d).label} of ${ownerName(d) === 'You' ? 'the user' : ownerName(d)}${d.f.vehicle ? ' for vehicle ' + d.f.vehicle : ''}${d.f.model ? ' (' + d.f.model + ')' : ''}${(lt?.f.insurer || d.f.insurer) ? ' | insurer: ' + (lt?.f.insurer || d.f.insurer) : ''}${lt?.f.premium ? ' | premium: ₹' + lt.f.premium : ''} | ${dueList(d).map(x => `${x.label} due ${fmtDate(x.date)} (${x.days < 0 ? 'overdue by ' + -x.days + ' days' : 'in ' + x.days + ' days'})`).join('; ') || 'no expiry'}`; });
   return `Today is ${t.toDateString()}.\n\nPEOPLE:\n${lines.join('\n')}\n\nDATES:\n${ev.join('\n') || '(none)'}\n\nDOCUMENTS (numbers are private and not included):\n${docs.join('\n') || '(none)'}`;

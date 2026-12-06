@@ -628,3 +628,17 @@ body.has-tabs:not(.has-fab) .toast{bottom:calc(96px + env(safe-area-inset-bottom
 .gate-msg p{margin:4px 0}
 .ro-bar{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;background:#E37400;color:#fff;font-size:.86rem;font-weight:600;text-align:center}
 body.read-only .app{padding-top:34px}
+
+/* date box: full date, day and month, or year only */
+.dfw{display:flex;flex-direction:column;gap:8px}
+.dfw .df-seg{align-self:stretch}
+.dfw .df-seg button{flex:1;padding:0 6px;white-space:nowrap}
+.qlike .dfw .df-seg{background:var(--bg)}
+.qlike .dfw .df-seg button[aria-pressed="true"]{background:var(--soft)}
+.df-row{display:grid;gap:6px}
+.df-row[hidden]{display:none}
+.df-row.md{grid-template-columns:.8fr 1.2fr}
+.dfw input,.dfw select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;width:100%}
+.dfw input:focus,.dfw select:focus{outline:none;border-color:var(--primary)}
+.qrow + #qdWhen{margin-top:8px}
+.cal.yr b{font-size:.95rem}

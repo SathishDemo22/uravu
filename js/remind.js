@@ -1,11 +1,18 @@
 /* Uravu – reminders: put dates in a calendar, and a morning notification on the days something is coming up */
 /* ---------- calendar ---------- */
 const ymdOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const isLeapDay = on => String(on).slice(5) === '02-29';
+const isLeapDay = on => /-02-29$/.test(String(on));
 // 29 February comes on the last day of February in other years (the plain yearly rule would skip 3 years in 4)
 const yearlyRule = on => 'RRULE:FREQ=YEARLY' + (isLeapDay(on) ? ';BYMONTH=2;BYMONTHDAY=-1' : '');
 // the first day the calendar entry starts on: the next time it comes round (a leap-day birthday keeps its own date)
-const calStart = x => x.yearly ? (isLeapDay(x.on) ? x.on : ymdOf(nextOcc(x.on).date)) : x.on;
+function calStart(x) {
+  if (!x.yearly) return x.on;
+  if (!isLeapDay(x.on)) return ymdOf(nextOcc(x.on).date);
+  if (hasYear(x.on)) return x.on;
+  const t = today(); let d = new Date(t.getFullYear(), 2, 0);   // 29 Feb with no year: the next last day of February
+  if (d < t) d = new Date(t.getFullYear() + 1, 2, 0);
+  return ymdOf(d);
+}
 function calTitle(x) {
   if (x.kind === 'birthday') return x.people[0] === S.me ? 'My birthday' : `${S.people[x.people[0]]?.name || ''}’s birthday`;
   return x.title;
@@ -39,7 +46,7 @@ function icsText() {
   };
   let n = 0;
   for (const x of allDates()) {
-    if (!x.on || (!x.yearly && daysUntil(x.on) < 0)) continue;
+    if (x.yearly ? !hasDay(x.on) : !hasDay(x.on) || !hasYear(x.on) || daysUntil(x.on) < 0) continue;   // a calendar needs a day
     const uid = x.id ? 'event-' + x.id : (x.kind === 'birthday' ? 'dob-' : 'dod-') + x.people[0];
     add(uid, calTitle(x), calStart(x), x.yearly, x.remind ?? 3, x.note || ''); n++;
   }
