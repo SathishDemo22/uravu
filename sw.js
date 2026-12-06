@@ -1,6 +1,6 @@
 /* Uravu service worker: lets the app open with no internet.
    Change VERSION whenever you publish, so phones pick up the new files. */
-const VERSION = 'uravu-2026-12-06-3';
+const VERSION = 'uravu-2026-12-06-4';
 const SHELL = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css', './config.js', './vendor/supabase.js',
   './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/remind.js', './js/main.js',
@@ -66,6 +66,7 @@ self.addEventListener('push', e => {
   const url = new URL(m.open === 'docs' ? './#/home/docs' : './#/home/dates', self.registration.scope).href;
   e.waitUntil(self.registration.showNotification(m.title || 'Uravu', {
     body: m.body || '', icon: './icons/icon-192.png', badge: './icons/favicon-32.png', tag: 'uravu-reminder', renotify: true, data: { url },
+    silent: false, vibrate: [200, 100, 200],   // sound + buzz, so the phone treats it as an alert rather than a quiet one
   }));
 });
 

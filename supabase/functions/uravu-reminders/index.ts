@@ -56,7 +56,7 @@ async function sendAll(owner: string, msg: { title: string; body: string; open: 
   let sent = 0;
   for (const d of devices || []) {
     try {
-      await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(msg), { TTL: 12 * 3600, urgency: 'normal' });
+      await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(msg), { TTL: 12 * 3600, urgency: 'high' });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
