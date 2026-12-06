@@ -163,7 +163,7 @@ function pgDates(c) {
   const tab = c.tab || 'up';
   const chip = (id, label) => `<button class="chip" data-act="tab" data-id="${id}" aria-pressed="${tab === id}">${label}</button>`;
   const body = tab === 'up'
-    ? (() => { const up = upcoming(); return up.length ? up.map(x => dateRow(x)).join('') : `<p class="empty">No yearly dates yet. Add birthdays to people, or add an anniversary.</p>`; })()
+    ? (() => { const up = upcoming(); return up.length ? up.map(x => dateRow(x)).join('') + calCard() : `<p class="empty">No yearly dates yet. Add birthdays to people, or add an anniversary.</p>`; })()
     : (() => { const once = S.events.filter(e => !e.yearly && e.on).sort((a, b) => b.on.localeCompare(a.on)); return once.length ? once.map(momentRow).join('') : `<p class="empty">Save one-time moments here, like someone’s first day at work.</p>`; })();
   return bar('Dates', `<button class="icon-btn" data-act="event-new" data-id="" aria-label="Add date">${ICON.addDate}</button>`) +
     `<div class="chips">${chip('up', 'Every year')}${chip('once', 'Moments')}</div><div class="rows">${body}</div>`;

@@ -265,6 +265,7 @@ function pgPerson(c) {
     <div class="acts">${acts.join('')}</div>
     <section class="card"><h3>Important dates</h3>
       ${yearly.length || once.length ? `<div class="rows">${yearly.map(x => dateRow(x, x.kind === 'birthday' ? 'Birthday' : x.title, x.kind === 'birthday' ? 'dob' : x.kind === 'memorial' ? 'dod' : '')).join('')}${once.map(momentRow).join('')}</div>` : `<p class="muted" style="margin:0">No dates yet.</p>`}
+      ${yearly.filter(x => x.kind === 'birthday' || x.kind === 'memorial').map(x => gcalBtn(Object.assign({}, x, { yearly: true, title: x.kind === 'memorial' ? `${p.name}’s remembrance day` : x.title }), x.kind === 'birthday' ? 'Add birthday to Google Calendar' : 'Add remembrance day to Google Calendar')).join('')}
       ${quickDate(id, c)}</section>
     ${aboutCard(id, c)}
     ${funcsCard(id, c)}
@@ -474,13 +475,13 @@ function savePerson() {
   if (pendingPhoto) p.photo = pendingPhoto;
   f.querySelectorAll('input.lv[data-pick]').forEach(resolvePick);
   p.likes = [...f.querySelectorAll('.like-row')].map(r => ({ cat:r.querySelector('.lc').value.trim() || 'Other', val:r.querySelector('.lv').value.trim() })).filter(l => l.val);
-  for (const l of links) {
   if (famL && !p.circle) p.circle = 'family';   // a relative of someone not linked yet
+  for (const l of links) {
     if (l.rel) addLink(id, l.rel, l.to);
     else if (!hasEdge(e => e.type === 'social' && [e.a, e.b].includes(id) && [e.a, e.b].includes(l.to))) S.edges.push({ id: uid(), type:'social', a:l.to, b:id, kind:l.social });
   }
-  save(); pendingPhoto = null; pendingLinks = [];
   for (const l of links) if (l.rel && !S.people[l.to].circle) S.people[l.to].circle = 'family';   // linking to them makes them family too
+  save(); pendingPhoto = null; pendingLinks = [];
   ui.stack.pop(); ui.stack.push({ p:'person', id });
   render(); window.scrollTo(0, 0);
   toast(`Added ${p.name}`);
@@ -612,7 +613,6 @@ function contactDup(t, self) {
   return !!p;
 }
 
-/* ---------- profile photo: preview and adjust before it is used ---------- */
 /* ---------- many people at once from contacts: saved as they are, linked later ---------- */
 // The picked contacts wait here while you tick who to add. They are not kept in the address,
 // so a refresh on the review page goes back to People.
@@ -706,6 +706,7 @@ function impSave() {
   toast(`Added ${picked.length} ${picked.length === 1 ? 'person' : 'people'} under Not linked yet`);
 }
 
+/* ---------- profile photo: preview and adjust before it is used ---------- */
 // Drag to move, pinch / wheel / slider to zoom, ⟳ to turn. The circle shows exactly what is kept.
 let photoCrop = null;
 const CROP_OUT = 240;   // saved size, in pixels
@@ -811,6 +812,7 @@ function pgEvent(c) {
     <div class="fld"><span>Who is it about?</span><input id="pfilter" placeholder="Search names" autocomplete="off" aria-label="Search names">
       <div class="pick">${ppl.map(p => `<label class="pk" data-name="${esc((p.name + ' ' + p.tamilName).toLowerCase())}"><input type="checkbox" value="${esc(p.id)}" ${e.people.includes(p.id) ? 'checked' : ''}>${avatar(p)}<span>${esc(p.id === S.me ? 'Me (' + p.name + ')' : p.name)}</span></label>`).join('')}</div></div>
     <label class="fld">Note <span class="hint">Optional</span><textarea name="note">${esc(e.note)}</textarea></label>
+    ${eid && e.on && (e.yearly || daysUntil(e.on) >= 0) ? `<div class="fld"><span>Calendar <span class="hint">${e.yearly ? 'Repeats every year' : 'Just this once'}. Save your changes first.</span></span>${gcalBtn(Object.assign({ kind: e.type }, e))}</div>` : ''}
     ${eid ? `<button class="danger-txt" data-act="del-event" data-id="${esc(eid)}">Delete this date</button>` : ''}
   </div>
   <div class="savebar"><div class="in"><p class="err" id="err" hidden></p><button class="btn-p" data-act="save-event">${eid ? 'Save changes' : 'Save date'}</button></div></div>`;

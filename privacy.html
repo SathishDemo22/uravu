@@ -25,7 +25,7 @@
 <body>
 <main>
 <h1>Privacy</h1>
-<p class="muted">Uravu (உறவு): what is stored, where, and who can see it. Last updated 21 November 2026.</p>
+<p class="muted">Uravu (உறவு): what is stored, where, and who can see it. Last updated 24 November 2026.</p>
 
 <h2>Where your data is kept</h2>
 <p>You sign in to use Uravu. Everything you add (people, relationships, dates, likes, notes, functions, guest lists, moi and documents) is saved in your account, in a database run on <a href="https://supabase.com" rel="noopener">Supabase</a>, so it’s the same on every device you sign in on.</p>
@@ -48,20 +48,31 @@
 </div>
 <p class="muted">Not locked: the document type (for example “Vehicle insurance”), whose document it is, and the reminder setting, so the app can show renewals. Policy dates and amounts are inside the locked part.</p>
 
+<h2>Morning reminders (if you switch them on)</h2>
+<ul>
+  <li>Switching on <b>Settings › Morning reminders</b> saves this device’s notification address (from your browser’s push service), the hour you chose and your time zone in your account.</li>
+  <li>Each morning the server reads your people and dates (the same rows described above) to work out what’s coming up, and sends one note. The note is encrypted for your device on its way through the push service (Google for Chrome and Android, Apple for iPhone), which can’t read it.</li>
+  <li>Because documents are locked, a device with the vault open copies <b>only the due dates</b> of your documents to the server, with the document type and whose it is, so renewals can be included. Numbers, notes, names and files stay locked.</li>
+  <li>Switching reminders off, or signing out, removes this device’s notification address. Deleting your account removes everything.</li>
+</ul>
+
 <h2>Phone contacts</h2>
 <p>“From contacts” and “Add many from contacts” ask your phone for <b>only the contacts you choose</b>, and only their names, phone numbers and photos. You see them first, and nothing is saved until you tap Save or Add. Uravu never reads your whole contact list, and nothing else from it is stored or sent. On iPhone and computers you pick a contact card file instead, which is read on your device in the same way.</p>
+
+<h2>Calendars</h2>
+<p>“Add to Google Calendar” opens Google Calendar with the date filled in; nothing is sent until you save it there. “Add all dates to your calendar” saves a file on your device, which you choose where to open. Once a date is in your calendar, that calendar’s own privacy terms apply.</p>
 
 <h2>What is never collected</h2>
 <ul>
   <li>No advertising, no tracking, no analytics, and nothing is sold or shared.</li>
-  <li>The only other outside service is Google Fonts, which loads the app’s fonts.</li>
+  <li>The only other outside services are Google Fonts, which loads the app’s fonts, and, if you switch on morning reminders, your browser’s push service.</li>
   <li>“Ask Uravu” (AI) is switched off in this version.</li>
 </ul>
 
 <h2>Your choices</h2>
 <ul>
   <li><b>Download all your data:</b> Settings › Account › Download all my data (or Settings › Save a backup file). The file includes document photos. Keep it somewhere safe: it is <i>not</i> encrypted.</li>
-  <li><b>Sign out:</b> the app forgets your sign-in and the vault key on that device. Nothing else was stored there.</li>
+  <li><b>Sign out:</b> the app forgets your sign-in and the vault key on that device, and that device stops getting reminders. Nothing else was stored there.</li>
   <li><b>Delete your account:</b> Settings › Account › Delete my account and all data. This removes your account, every synced row and every vault file from the server straight away. Supabase’s own backups of the database expire on their normal schedule.</li>
 </ul>
 

@@ -78,7 +78,7 @@ function load() {
 let dataVer = 0;   // goes up on every save, so the page under an open sheet knows to redraw
 function save(quiet) {
   kc = {}; dataVer++;
-  if (cloudConfigured()) { cloudSaved(); return; }   // online only: straight to the account, nothing kept on this device
+  if (cloudConfigured()) { cloudSaved(); remindAfterSave(); return; }   // online only: straight to the account, nothing kept on this device
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { if (!quiet) toast('Couldn’t save. Try a smaller photo.'); }
   if (!quiet) askPersist();   // ask the browser not to clear this data

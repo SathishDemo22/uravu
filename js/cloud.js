@@ -188,6 +188,12 @@ function supabaseApi() {
       ch.subscribe(st => fn(st === 'SUBSCRIBED' ? 'live' : st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED' ? 'down' : ''));
       return () => { sb.removeChannel(ch); };
     },
+    // morning reminders (js/remind.js): this device's push address, and the account's hour, time zone and document dates
+    async remindGet() { return ok(await sb.from('push_prefs').select('hour, tz, doc_dues').maybeSingle()); },
+    async remindPrefs(p) { ok(await sb.from('push_prefs').upsert(Object.assign({ owner_id: me.uid, updated_at: new Date().toISOString() }, p), { onConflict: 'owner_id' })); },
+    async remindDevice(s) { ok(await sb.from('push_devices').upsert({ owner_id: me.uid, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, ua: navigator.userAgent.slice(0, 200) }, { onConflict: 'owner_id,endpoint' })); },
+    async remindDeviceDel(endpoint) { ok(await sb.from('push_devices').delete().eq('endpoint', endpoint)); },
+    async remindTest() { const r = await sb.functions.invoke('uravu-reminders', { body: { test: true } }); if (r.error) throw r.error; return r.data; },
     async deleteAccount() {
       const files = await this.listFiles();
       for (let i = 0; i < files.length; i += 100) await this.removeFiles(files.slice(i, i + 100));
@@ -480,6 +486,7 @@ function liveStop() { if (liveOff) { try { liveOff(); } catch (e) {} } liveOff =
 async function cloudSignOut() {
   try { if (cloud.user && navigator.onLine && cloud.pending) await syncNow(); } catch (e) {}
   await vaultForget();
+  try { await remindSignOut(); } catch (e) {}
   try { await cloud.api.signOut(); } catch (e) {}
   signedOutReset();
 }

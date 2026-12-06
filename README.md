@@ -19,11 +19,13 @@ Without `config.js` values it works the original way, saved on the device only.
 | `js/shell.js` | Navigation and the app shell: tabs, ＋ menu, sheets, long-press, back gesture |
 | `js/cloud.js` | Optional cloud sync: data ⇄ table rows, push/pull (newest edit wins), document vault encryption, the Supabase connection |
 | `js/account.js` | Sign in, sync status, first sync, vault PIN, delete account |
+| `js/remind.js` | Add dates to a calendar (Google link, one `.ics` file), and the morning-reminders switch in Settings |
 | `js/main.js` | Install-as-app support, then starts the app |
 | `config.js` | Supabase project URL and public anon key (empty = no cloud, works as before) |
 | `vendor/supabase.js` | The Supabase client, copied from `node_modules` (`npm run vendor`) so it works offline with no build step |
 | `privacy.html` | What is stored, where, and how the vault is protected |
-| `supabase/migrations/` | Tables, row-level security, vault bucket and delete-account function (run in the Supabase SQL Editor) |
+| `supabase/migrations/` | Tables, row-level security, vault bucket, delete-account function, reminder tables and schedule (run in the Supabase SQL Editor) |
+| `supabase/functions/uravu-reminders/` | The Edge Function that sends morning reminders. `digest.mjs` decides what goes in each one (also tested by `npm test`) |
 | `test/fake-cloud.mjs` | A stand-in for Supabase used by the sync tests |
 | `test/cloud-rls.mjs` | Security tests against your real Supabase project (`npm run test:cloud`) |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Makes it installable and work offline |
