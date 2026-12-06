@@ -114,7 +114,7 @@ Open `http://localhost:8080`. With `config.js` filled in, Uravu opens to its sig
 
 With this set up, **Settings › Morning reminders** appears. Each device that switches it on gets one notification on mornings when a birthday (7 days ahead and on the day), remembrance day (3 days ahead), saved date (its own "Remind me") or document renewal (its own reminder time) is coming up. Without these steps the switch stays hidden; **Add to calendar** works either way.
 
-1. **Run the table migration.** In **SQL Editor**, run `supabase/migrations/20261124000100_uravu_reminders.sql`. It adds `push_devices` and `push_prefs`, both with row-level security.
+1. **Run the table migration.** In **SQL Editor**, run `supabase/migrations/20261124000100_uravu_reminders.sql`. It adds `push_devices` and `push_prefs`, both with row-level security. Then run `supabase/migrations/20261206000100_uravu_reminders_grants.sql`, which lets the reminder function (`service_role`) read people, dates and these two tables; without it the function fails with "permission denied for table events".
 2. **Make a VAPID key pair** (it identifies your server to the push services). On your computer:
    ```
    npx web-push generate-vapid-keys
