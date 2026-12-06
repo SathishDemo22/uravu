@@ -6,3 +6,6 @@ Thumbs.db
 test/out/
 .env
 .env.*
+
+# Supabase CLI working files
+supabase/.temp/

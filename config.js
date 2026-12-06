@@ -9,5 +9,5 @@ window.URAVU_CONFIG = {
   supabaseUrl: 'https://rcwvllzugqimuginhhuf.supabase.co',
   supabaseAnonKey: 'sb_publishable_RjD8nnfRRU5-vDpgCt9zqw_rpR5bjCj',
   google: false,        // true once Google sign-in is switched on in Supabase (Authentication › Providers)
-  vapidPublicKey: '',   // the PUBLIC VAPID key for morning reminders (SUPABASE.md, step 11). Empty = no reminder switch in Settings
+  vapidPublicKey: 'BG0-yJPvYv0JS5SXs-6NZoMTaAv_CVYvQpWfPLsCbVf0i7pqM67NTbcUkQ2FtwuJskAW6fNvDFS5Hk1DEjknHkE',   // the PUBLIC VAPID key for morning reminders (SUPABASE.md, step 11). Empty = no reminder switch in Settings
 };
