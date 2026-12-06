@@ -123,6 +123,39 @@ await test('No window.claude is used any more', async () => {
   ok(!/window\.claude\.use\('downloads'\)/.test(src), 'downloads capability still referenced');
 });
 
+await test('Morning reminders: the server picks the right dates and words', async () => {
+  const { digest, message, nextOcc, localNow } = await import(new URL('../supabase/functions/uravu-reminders/digest.mjs', import.meta.url));
+  const people = { me: { name: 'Karthik', dob: '1990-12-01' }, appa: { name: 'Selvam', dob: '1960-11-24' }, amma: { name: 'Lakshmi', dob: '1965-12-01' },
+    thatha: { name: 'Raman', dead: true, dod: '2010-11-27', dob: '1930-01-01' }, leap: { name: 'Leap', dob: '2000-02-29' } };
+  const events = [{ title: 'Our wedding anniversary', type: 'anniversary', on: '2018-11-25', yearly: true, people: ['me', 'wife'], remind: 1 },
+    { title: 'Reunion', type: 'other', on: '2026-11-27', yearly: false, people: ['appa'], remind: 3 }, { title: 'Old trip', type: 'other', on: '2019-11-24', yearly: false, people: [], remind: 0 }];
+  const docDues = [{ on: '2026-12-24', remind: 30, what: 'Vehicle insurance', label: 'Policy ends', owner: 'me' }, { on: '2026-12-25', remind: 30, what: 'Passport', label: 'Expires', owner: 'appa' }];
+  const items = digest({ people, events, docDues, me: 'me', today: '2026-11-24' });
+  eq(items.map(x => x.text), [
+    'Today: Selvam’s birthday, turns 66 🎂',
+    'Tomorrow: Our wedding anniversary, 8 years, 25 Nov',
+    'In 3 days: Raman’s remembrance day, 16 years (27 Nov)',
+    'In 3 days: Reunion (Selvam), 27 Nov',
+    'In 7 days: Lakshmi’s birthday, turns 61 🎂 (1 Dec)',
+    'In 7 days: Your birthday 🎂 (1 Dec)',
+    'In 30 days: renew Vehicle insurance (policy ends), due 24 Dec',
+  ], 'today: birthday on the day, anniversary 1 day before, remembrance 3 days before, one-time date, birthdays 7 days before, renewal 30 days before');
+  eq(digest({ people, me: 'me', today: '2026-11-24' }).map(x => [x.days, x.open]), [[0, 'dates'], [3, 'dates'], [7, 'dates'], [7, 'dates']], 'people only, soonest first, tap opens Dates');
+  ok(!items.some(x => /Leap|Old trip|Passport/.test(x.text)), 'nothing that isn’t due today or on its reminder day');
+  eq(digest({ people: { me: people.me }, me: 'me', today: '2026-11-25' }), [], 'six days before: nothing');
+  eq(digest({ people: { me: people.me }, me: 'me', today: '2026-12-01' }).map(x => x.text), ['Today: Your birthday 🎂'], 'your own birthday, no age');
+  eq(nextOcc('2000-02-29', '2027-02-27').days, 2, '29 Feb in a short year comes on 1 Mar, like the app');
+  eq(digest({ docDues: [{ on: '2026-11-24', remind: 30, what: 'Passport', label: 'Passport', owner: 'appa' }], people, me: 'me', today: '2026-11-24' }).find(x => /Passport/.test(x.text)).text, 'Due today: renew Passport for Selvam', 'renewal on the day, for someone else, label not repeated');
+  eq(message([]), null, 'nothing due: no notification');
+  const m = message(items);
+  eq([m.title, m.open, m.body.split('\n').length], ['Uravu: 1 today, 6 coming up', 'dates', 7], 'one summary note: at most 6 lines, then a count');
+  eq(message(items.slice(6)).open, 'docs', 'only renewals: opens Documents');
+  eq(message(items.slice(0, 1)).title, 'Uravu reminder', 'one item');
+  eq(localNow('Asia/Kolkata', new Date('2026-11-24T02:32:00Z')), { date: '2026-11-24', hour: 8 }, 'India: 02:32 UTC is 8 AM');
+  eq(localNow('America/New_York', new Date('2026-11-24T02:32:00Z')), { date: '2026-11-23', hour: 21 }, 'a day behind in New York');
+  eq(localNow('Not/AZone', new Date('2026-11-24T02:32:00Z')).hour, 8, 'unknown time zone falls back to India');
+});
+
 await test('Opens on Home with tab bar, ＋ button and no errors', async () => {
   await fresh();
   const s = await page();
@@ -338,6 +371,15 @@ await test('From contacts: fills Add person and a saved person’s phone (Androi
   eq(await ev(`return S.people.appa.phone`), '9876543210', 'saved');
 });
 
+await test('From contacts: if the phone refuses the picker, the button switches to a contact card', async () => {
+  await fresh();
+  await ev(`Object.defineProperty(navigator, 'contacts', { configurable: true, value: { select: () => Promise.reject(new DOMException('No permission', 'NotAllowedError')) } });`);
+  await touch('#fab'); await touch('.mi[data-go="new"]');
+  await click('[data-act="contact-pick"]'); await sleep(200);
+  ok(await ev(`return !$('[data-act="contact-pick"]') && !!$('#vcfIn') && /Android/.test($('.ct-hint').textContent) === /android/i.test(navigator.userAgent)`), 'contact card picker shown instead');
+  ok(await ev(`return $('#toast').textContent.includes('NotAllowedError')`), 'the reason is shown');
+});
+
 await test('Add many from contacts: review, save under Not linked yet, then link one as a friend', async () => {
   await fresh();
   const picked = [{ name: ['Selvam Uncle'], tel: ['+91 98765 43210'] }, { name: ['Ravi Kumar'], tel: ['044 2345 6789', '+91 98400 12345'] }, { name: [], tel: ['9840099999'] }, { name: ['Ravi Kumar'], tel: ['98400 12345'] }];
@@ -406,15 +448,6 @@ await test('Long-press a person: Call, WhatsApp, Add date, Open', async () => {
   eq(await ev(`return $('#sheet .qi.tel').getAttribute('href')`), 'tel:9876543210', 'call link');
   eq(await ev(`return $('#sheet .qi.wa').getAttribute('href')`), 'https://wa.me/919876543210', 'WhatsApp link');
   await shot('06-long-press');
-await test('From contacts: if the phone refuses the picker, the button switches to a contact card', async () => {
-  await fresh();
-  await ev(`Object.defineProperty(navigator, 'contacts', { configurable: true, value: { select: () => Promise.reject(new DOMException('No permission', 'NotAllowedError')) } });`);
-  await touch('#fab'); await touch('.mi[data-go="new"]');
-  await click('[data-act="contact-pick"]'); await sleep(200);
-  ok(await ev(`return !$('[data-act="contact-pick"]') && !!$('#vcfIn') && /Android/.test($('.ct-hint').textContent) === /android/i.test(navigator.userAgent)`), 'contact card picker shown instead');
-  ok(await ev(`return $('#toast').textContent.includes('NotAllowedError')`), 'the reason is shown');
-});
-
   await touch('.qi[data-go="person"]'); s = await page(); eq([s.p, s.sheet], ['person', false], 'Open');
   await backGesture(); s = await page(); eq(s.p, 'home', 'Back to Home');
   await touch('.ppl[data-act="person"][data-id="amma"]', 750); await touch('.qi[data-go="event-new"]');
@@ -487,6 +520,42 @@ await test('Download: guest list, family tree image, document photo', async () =
   await backGesture(); ok(await ev(`return !$('.viewer') && cur().p === 'doc'`), 'Back closes the viewer first, page stays');
   await click('.thumb[data-act="photo-view"]'); await click('[data-act="file-save"]');
   const j = await waitDownload(/\.jpg$/); ok(fs.statSync(j.file).size > 500, 'photo saved');
+});
+
+await test('Calendar: one .ics file with every date, and Add to Google Calendar links', async () => {
+  await fresh();
+  await click('.me-btn'); eq((await page()).p, 'settings', 'settings');
+  ok(await ev(`return !document.body.textContent.includes('Morning reminders')`), 'no reminders row without accounts');
+  await ev(`ui.stack = [{ p: 'home' }, { p: 'dates' }]; render();`); await sleep(200);
+  await ev(`$('[data-act="cal-ics"]').scrollIntoView({ block: 'center' })`); await shot('12-calendar-dates');
+  await click('[data-act="cal-ics"]');
+  const f = await waitDownload(/^uravu-dates\.ics$/);
+  const raw = fs.readFileSync(f.file, 'utf8'), ics = raw.replace(/\r\n /g, '');
+  ok(raw.startsWith('BEGIN:VCALENDAR\r\n') && raw.endsWith('END:VCALENDAR\r\n'), 'calendar file with CRLF lines');
+  ok(raw.split('\r\n').every(l => Buffer.byteLength(l) <= 75), 'no line longer than 75 bytes');
+  const n = await ev(`return upcoming().length + S.events.filter(e => !e.yearly && daysUntil(e.on) >= 0).length + allDues().filter(x => x.days >= 0).length`);
+  eq((ics.match(/BEGIN:VEVENT/g) || []).length, n, 'one entry per yearly date, future one-time date and renewal');
+  ok(/SUMMARY:Selvam’s birthday\r\n/.test(ics) && /UID:dob-appa@uravu/.test(ics), 'birthday with a stable UID');
+  ok(/SUMMARY:My birthday/.test(ics), 'your own birthday');
+  const appa = ics.split('BEGIN:VEVENT').find(b => b.includes('UID:dob-appa@'));
+  ok(appa.includes('RRULE:FREQ=YEARLY') && appa.includes('TRIGGER:-P6DT15H') && appa.includes('TRIGGER:PT9H'), 'repeats yearly, alarm 7 days before and on the day');
+  const want = await ev(`return ymdOf(nextOcc(S.people.appa.dob).date).replace(/-/g, '')`);
+  ok(appa.includes('DTSTART;VALUE=DATE:' + want), 'starts on the next birthday');
+  ok(/SUMMARY:Renew Vehicle insurance TN 59 AB 1234 \(own damage cover\)/.test(ics) && /SUMMARY:Renew Driving licence\r\n/.test(ics), 'document renewals, the label only when it adds something');
+  ok(!/Senthil’s first job/.test(ics), 'past one-time dates are left out');
+  // person page: Google Calendar for the birthday, repeating every year
+  await ev(`ui.stack = [{ p: 'home' }, { p: 'person', id: 'appa' }]; render();`); await sleep(200);
+  await ev(`$('a.calbtn').scrollIntoView({ block: 'center' })`); await shot('12-calendar-person');
+  const u = new URL(await ev(`return $('a.calbtn').href`));
+  eq([u.host, u.searchParams.get('text'), u.searchParams.get('recur')], ['calendar.google.com', 'Selvam’s birthday', 'RRULE:FREQ=YEARLY'], 'Google Calendar link');
+  eq(u.searchParams.get('dates'), want + '/' + await ev(`return addDays(ymdOf(nextOcc(S.people.appa.dob).date), 1).replace(/-/g, '')`), 'all-day, next birthday');
+  // 29 February: the last day of February in other years
+  eq(await ev(`return new URL(gcalDate({ kind: 'birthday', people: ['appa'], on: '2000-02-29', yearly: true })).searchParams.get('recur')`), 'RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1', 'leap-day birthday');
+  // a saved date: the link is in its form
+  const eid = await ev(`return S.events.find(e => e.yearly).id`);
+  await ev(`H['event-edit'](${JSON.stringify(eid)})`); await sleep(400);
+  ok(await ev(`return /recur=RRULE/.test($('#ef a.calbtn').href)`), 'edit date: yearly link');
+  await shot('12-calendar-link');
 });
 
 await test('Profile photo: preview and adjust before it is used; Back cancels', async () => {
@@ -759,6 +828,51 @@ await test('Every change goes straight to the account; nothing about the family 
     [2, 1, 1, 1, 1, 1, 1], 'rows saved (people, likes, links, events, functions, guests, gifts)');
   ok(live('people').every(r => r.owner_id === UID && r.updated_at && r.deleted === false), 'rows carry owner, time and soft-delete flag');
   eq(await deviceHolds(A), { ls: [], photoDb: false, sync: [] }, 'nothing stored in the browser');
+}));
+
+await test('Morning reminders: switch on, pick the hour, test, switch off (push service stubbed)', cloudOk(async () => {
+  // Headless Chrome has no push service, so the browser parts and the account calls are stand-ins that record what they get
+  await A.ev(`window.__rmd = []; const rec = (k, v) => { window.__rmd.push([k, v]); };
+    CLOUD_CFG.vapidPublicKey = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+    let sub = null;
+    const reg = { pushManager: {
+      getSubscription: async () => sub,
+      subscribe: async o => { rec('subscribe', o.applicationServerKey.length); sub = { endpoint: 'https://push.example/abc', toJSON: () => ({ endpoint: 'https://push.example/abc', keys: { p256dh: 'P', auth: 'A' } }), unsubscribe: async () => { sub = null; return true; } }; return sub; } } };
+    Object.defineProperty(navigator.serviceWorker, 'ready', { configurable: true, value: Promise.resolve(reg) });
+    let perm = 'default';
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => perm });
+    Notification.requestPermission = async () => (perm = 'granted');
+    let prefs = null;
+    Object.assign(cloud.api, {
+      remindGet: async () => prefs,
+      remindPrefs: async p => { rec('prefs', p); prefs = Object.assign({ hour: 8, tz: '', doc_dues: [] }, prefs || {}, p); },
+      remindDevice: async s => rec('device', s.endpoint),
+      remindDeviceDel: async e => rec('deviceDel', e),
+      remindTest: async () => { rec('test'); return { sent: 1 }; },
+    });
+    rmd.loaded = false; ui.stack = [{ p: 'home' }, { p: 'settings' }]; render();`);
+  await A.waitFor(`return !!$('[data-act="rmd-on"]')`);
+  eq(await A.ev(`return $('[data-act="rmd-on"]').getAttribute('aria-pressed')`), 'false', 'starts off');
+  await A.click('[data-act="rmd-on"]');
+  await A.waitFor(`return rmd.on && !rmd.busy`);
+  const log = await A.ev('return window.__rmd');
+  eq(log.slice(0, 3).map(x => x[0]), ['subscribe', 'device', 'prefs'], 'subscribes, saves the device, then the hour');
+  eq(log[0][1], 65, 'subscribes with the 65-byte public key');
+  eq([log[2][1].hour, log[2][1].tz], [8, await A.ev('return Intl.DateTimeFormat().resolvedOptions().timeZone')], 'hour and this phone’s time zone');
+  eq(log[2][1].doc_dues, [], 'document dates sent (none yet)');
+  await A.shot('25-reminders-on');
+  await A.click('[data-act="rmd-hour"][data-id="7"]'); await sleep(200);
+  eq((await A.ev('return window.__rmd.at(-1)'))[1].hour, 7, 'new hour saved');
+  eq(await A.ev(`return $('[data-act="rmd-hour"][data-id="7"]').getAttribute('aria-pressed')`), 'true', 'shown');
+  await A.click('[data-act="rmd-test"]'); await sleep(200);
+  eq((await A.ev('return window.__rmd.at(-1)'))[0], 'test', 'test sent');
+  // a renewal date changes on a phone with the vault open: the new date list goes to the account
+  await A.ev(`rmd.prefs = { hour: 7, doc_dues: [] }; window.__dues = rmdDues; rmdDues = () => [{ on: '2027-01-01', remind: 30, what: 'Passport', label: 'Expires', owner: S.me }]; await rmdSyncDues();`);
+  eq((await A.ev('return window.__rmd.at(-1)'))[1], { doc_dues: [{ on: '2027-01-01', remind: 30, what: 'Passport', label: 'Expires', owner: 'me' }] }, 'document dates updated');
+  await A.ev(`window.__rmd.length = 0; await rmdSyncDues();`); eq(await A.ev('return window.__rmd.length'), 0, 'unchanged dates are not sent again');
+  await A.click('[data-act="rmd-off"]'); await A.waitFor(`return !rmd.on`);
+  eq(await A.ev('return window.__rmd.at(-1)'), ['deviceDel', 'https://push.example/abc'], 'device removed from the account');
+  await A.ev(`rmdDues = window.__dues; clearTimeout(rmdTimer); CLOUD_CFG.vapidPublicKey = ''; rmd.loaded = false; rmd.prefs = null; ui.stack = [{ p: 'home' }]; render();`);
 }));
 
 await test('Second phone signs in, sees the same family, and changes appear live both ways', cloudOk(async () => {

@@ -440,6 +440,8 @@ details.more[open] summary{margin-bottom:-4px}
 .due-top b{font-size:1.25rem}
 .due-top .when{font-weight:700;color:var(--primary);text-align:right}
 .card.due.soon .when{color:var(--alert)}
+.btn-s.calbtn{display:flex;width:fit-content;align-items:center;text-decoration:none;color:var(--ink);margin-top:10px}
+.calcard{margin-top:14px}
 .btn-s.cal{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);align-self:flex-start}
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
 .thumb{aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--soft)}

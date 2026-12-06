@@ -1,9 +1,9 @@
 /* Uravu service worker: lets the app open with no internet.
    Change VERSION whenever you publish, so phones pick up the new files. */
-const VERSION = 'uravu-2026-12-06-1';
+const VERSION = 'uravu-2026-12-06-2';
 const SHELL = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css', './config.js', './vendor/supabase.js',
-  './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/main.js',
+  './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/remind.js', './js/main.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 const FONT_CACHE = 'uravu-fonts';
@@ -57,4 +57,24 @@ self.addEventListener('fetch', e => {
     const net = fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
     return hit ? (net.catch(() => {}), hit) : net;
   })));
+});
+
+// Morning reminders (sent by the uravu-reminders Edge Function). Tapping one opens the Dates or Documents page.
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { m = { body: e.data ? e.data.text() : '' }; }
+  const url = new URL(m.open === 'docs' ? './#/home/docs' : './#/home/dates', self.registration.scope).href;
+  e.waitUntil(self.registration.showNotification(m.title || 'Uravu', {
+    body: m.body || '', icon: './icons/icon-192.png', badge: './icons/favicon-32.png', tag: 'uravu-reminder', renotify: true, data: { url },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const win = list.find(c => c.url.startsWith(self.registration.scope));
+    if (!win) return self.clients.openWindow(url);
+    return win.focus().then(w => (w && w.navigate ? w.navigate(url) : null)).catch(() => self.clients.openWindow(url));
+  }));
 });

@@ -2,7 +2,7 @@
 
 Uravu works with no account at all. These steps switch on **optional** sign-in and sync. Until `config.js` has your project's URL and key, nothing changes.
 
-You do steps 1–7 once, in the Supabase dashboard (https://supabase.com/dashboard). Steps 8–10 happen in this folder.
+You do steps 1–7 once, in the Supabase dashboard (https://supabase.com/dashboard). Steps 8–10 happen in this folder. Step 11 (morning reminders) is optional.
 
 ## 1. Create the project
 
@@ -110,6 +110,41 @@ Open `http://localhost:8080`. With `config.js` filled in, Uravu opens to its sig
 3. Push. GitHub Pages or Vercel publishes it, as described in the README.
 4. Make sure the published address is in **Site URL / Redirect URLs** (step 4).
 
+## 11. Morning reminders (optional)
+
+With this set up, **Settings › Morning reminders** appears. Each device that switches it on gets one notification on mornings when a birthday (7 days ahead and on the day), remembrance day (3 days ahead), saved date (its own "Remind me") or document renewal (its own reminder time) is coming up. Without these steps the switch stays hidden; **Add to calendar** works either way.
+
+1. **Run the table migration.** In **SQL Editor**, run `supabase/migrations/20261124000100_uravu_reminders.sql`. It adds `push_devices` and `push_prefs`, both with row-level security.
+2. **Make a VAPID key pair** (it identifies your server to the push services). On your computer:
+   ```
+   npx web-push generate-vapid-keys
+   ```
+   Put the **public** key in `config.js` as `vapidPublicKey`. Keep the **private** key secret: it goes only into Supabase (next step), never into the app or git.
+3. **Add the function's secrets.** **Edge Functions › Secrets** (or `npx supabase secrets set NAME=value`):
+   - `VAPID_PUBLIC_KEY`: the public key
+   - `VAPID_PRIVATE_KEY`: the private key
+   - `VAPID_SUBJECT`: `mailto:` plus an email address the push services can contact, e.g. `mailto:you@example.com`
+   - `CRON_SECRET`: a long random string, e.g. from `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+4. **Deploy the function** from this folder (needs `npx supabase login` and `npx supabase link --project-ref <ref>` once):
+   ```
+   npx supabase functions deploy uravu-reminders --no-verify-jwt
+   ```
+   `--no-verify-jwt` is needed because the scheduled job doesn't sign in. The function checks every caller itself: the job must send `CRON_SECRET`, and "Send a test" must come from a signed-in user, who can only send to their own devices.
+5. **Store the address and the secret in Vault**, so the schedule can call the function. In **SQL Editor** (put in your project ref and the same `CRON_SECRET`):
+   ```sql
+   SELECT vault.create_secret('https://<your-project-ref>.supabase.co/functions/v1/uravu-reminders', 'uravu_reminders_url');
+   SELECT vault.create_secret('<the same CRON_SECRET>', 'uravu_cron_secret');
+   ```
+6. **Turn on the schedule.** Run `supabase/migrations/20261124000200_uravu_reminders_cron.sql`. It switches on `pg_cron` and `pg_net` and calls the function at 2 and 32 minutes past every hour. The last line should show one active job.
+7. **Publish** (step 10, with a new `VERSION` in `sw.js`), open the app, and go to **Settings › Morning reminders › On**, then **Send a test now**.
+
+**Good to know**
+- **iPhone:** reminders work only in the installed app (Share › Add to Home Screen), on iOS 16.4 or later. The Settings row says so in Safari.
+- **Android:** if nothing arrives, check that Chrome's notifications are allowed and that battery saver isn't blocking Chrome.
+- The note goes out at the chosen hour in the phone's time zone, once a day, and only on days something is due. To check it ran: **Integrations › Cron › Jobs › uravu-reminders** shows each run, and **Edge Functions › uravu-reminders › Logs** shows any errors.
+- To change the time, use the hour buttons in Settings. To stop: **Off** in Settings on each device, or sign out.
+- To stop the job for everyone: `SELECT cron.unschedule('uravu-reminders');`
+
 ## Old copies from the earlier version
 
 The earlier version kept a copy on each device. The first time the online version opens on such a device, after you sign in it checks that copy against your account. It lists anything only the old copy has and offers **Add to my account**, **Download the old copy as a file**, and **Remove the old copy from this device**. Nothing on the device is removed until you tap Remove twice.
@@ -124,4 +159,5 @@ The earlier version kept a copy on each device. The first time the online versio
 - Each row has `owner_id, id, data, updated_at, deleted, server_at`. The newest `updated_at` wins, and the database itself refuses an older edit (the `uravu_touch` trigger). Deleting something sets `deleted = true` and blanks its details.
 - **Vault:** document numbers, notes, names, file names, and every photo and PDF are encrypted on the device with AES-256-GCM before they're saved. The key comes from the vault PIN (PBKDF2-SHA256, 600,000 rounds, random salt). Files are fetched with one-minute signed links and opened in memory only. A forgotten PIN can't be recovered.
 - **Changing the vault PIN** (Account › Document vault): the vault key stays the same and is locked again with a key made from the new PIN (new salt). The locked key is kept in the `settings` row `vault` as `wrap`. Documents and files aren't re-encrypted, so the change is one row update. Other signed-in devices stay unlocked. Because the vault key doesn't change, someone who already had the old PIN *and* a copy of the old vault row could still open the data; to rule that out you'd have to delete and re-add the documents.
+- **Reminders:** `push_devices` holds each device's push address and keys, and `push_prefs` holds the hour, time zone and document due dates (copied by a device with the vault open, since the documents themselves are encrypted). The `uravu-reminders` function reads people, events and these rows with the service role, and sends one Web Push note per user per day (`last_sent` stops a second one). The rules for what goes in a note are in `digest.mjs`, which follows the app's own Dates rules.
 - Without `config.js` values (as in the automatic tests), the app works the old way, on the device only.

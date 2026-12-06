@@ -7,6 +7,7 @@ function pgSettings(c) {
     <button class="prof" data-act="person" data-id="${esc(S.me)}">${avatar(me)}<span class="tx"><b>${esc(me.name)}</b><span>My profile</span></span></button>
     ${installRow()}
     ${accountRow()}
+    ${remindRow()}
     <div class="fld"><span>Show relationship names in</span><div class="seg">${sb('lang', 'both', 'Both', lang)}${sb('lang', 'ta', 'தமிழ்', lang)}${sb('lang', 'en', 'English', lang)}</div></div>
     <div class="fld"><span>I am <span class="hint">Some Tamil words depend on this, like Machan</span></span><div class="seg">${sb('my-gender', 'm', 'Male', me.gender)}${sb('my-gender', 'f', 'Female', me.gender)}</div></div>
     <div class="fld"><span>Gender</span><button class="plain-btn" data-act="go" data-id="genders" style="margin-top:0">Update gender for everyone${noGender().length ? ` (${noGender().length} not set)` : ''}</button></div>
