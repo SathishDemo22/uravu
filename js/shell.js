@@ -436,7 +436,7 @@ const H = {
   'qf-cancel': () => { delete cur().qf; rerender(); },
   'qf-save': () => qfSave(),
   'dob-clear': (id, a) => arm(a, 'Tap again to remove', () => { S.people[id].dob = ''; delete cur().qf; save(); rerender(); toast('Birthday removed'); }),
-  'df-mode': (mode, a) => dfMode(a.closest('.dfw'), mode),
+  'df-mode': (mode, a) => { dfMode(a.closest('.dfw'), mode); if (a.closest('#pfDob')) pfAgeUpd(); },
   'contact-pick': () => pickContact(),
   'contact-tel': id => contactTel(id),
   'import-pick': () => importPick(),
@@ -594,6 +594,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); fn(a.dataset.id, a, e);
 });
 document.addEventListener('input', e => {
+  if (e.target.closest && e.target.closest('#pfDob')) pfAgeUpd();
   if (e.target.classList && e.target.classList.contains('ppick-q')) ppickList(e.target.closest('.ppick-dd'));
   if (e.target.id === 'tfindIn') treeFindList();
   if (e.target.id === 'gq') { const v = e.target.value.trim().toLowerCase(); cur().q = e.target.value; let n = 0; document.querySelectorAll('.glist .grow').forEach(l => { l.hidden = !!v && !l.dataset.name.includes(v); if (!l.hidden) n++; }); const none = document.querySelector('#gqNone'); if (none) none.hidden = n > 0 || !document.querySelector('.glist .grow'); }
@@ -605,6 +606,7 @@ document.addEventListener('input', e => {
   else if (e.target.id === 'pfilter') { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('.pk').forEach(l => { l.hidden = q && !l.dataset.name.includes(q); }); }
 });
 document.addEventListener('change', e => {
+  if (e.target.closest && e.target.closest('#pfDob')) pfAgeUpd();
   if (e.target.id === 'qrelTo') { cur().qrel.to = e.target.value; $('#qrelgrid').innerHTML = qrelChips(e.target.value); }
   if (e.target.id === 'photoIn') readPhoto(e.target.files[0]);
   if (e.target.id === 'vcfIn') readVcf(e.target);

@@ -85,11 +85,16 @@ function save(quiet) {
 }
 
 /* ---------- kinship engine ---------- */
+function dobCmp(dy, dx) { // is someone born on dy elder ('e') or younger ('y') than someone born on dx? '' when the dates can't say
+  const by = dparts(dy), bx = dparts(dx);   // only birthdays with a year can say who is older
+  if (by?.y && bx?.y) { if (by.y !== bx.y) return by.y < bx.y ? 'e' : 'y'; if (by.m && bx.m && dy !== dx) return dy < dx ? 'e' : 'y'; }
+  return '';
+}
+const bdayCmp = (y, x) => S.people[y] && S.people[x] ? dobCmp(S.people[y].dob, S.people[x].dob) : '';
 function ageCmp(y, x) { // is y elder ('e') or younger ('y') than x?
   for (const e of S.edges) if (e.type === 'sibling' && e.elder && ((e.a === x && e.b === y) || (e.a === y && e.b === x))) return e.elder === y ? 'e' : 'y';
-  const py = S.people[y], px = S.people[x];
-  const by = dparts(py.dob), bx = dparts(px.dob);   // only birthdays with a year can say who is older
-  if (by?.y && bx?.y) { if (by.y !== bx.y) return by.y < bx.y ? 'e' : 'y'; if (by.m && bx.m && py.dob !== px.dob) return py.dob < px.dob ? 'e' : 'y'; }
+  const py = S.people[y], px = S.people[x], b = bdayCmp(y, x);
+  if (b) return b;
   if (x === S.me && py.relAge) return py.relAge === 'elder' ? 'e' : 'y';
   if (y === S.me && px.relAge) return px.relAge === 'elder' ? 'y' : 'e';
   return '?';

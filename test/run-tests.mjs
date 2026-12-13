@@ -666,10 +666,14 @@ await test('Person page: name and every detail change right on the page', async 
   await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
   await click('[data-act="dob-clear"]'); await click('[data-act="dob-clear"]');
   eq(await ev(`return [S.people.appa.dob, !!$('[data-act="qd-open"][data-id="birthday"]')]`), ['', true], 'birthday removed, Add birthday shows again');
+  // both birthdays have a year: older or younger is worked out, not asked
   await ev(`S.people.appa.dob = '1961-05-06'; save(); rerender();`);
-  // taps that save straight away
+  ok(await ev(`return !$('#aboutCard [data-act="set-relage"]') && /Older \\(from birthdays\\)/.test($('#aboutCard').textContent)`), 'older worked out from birthdays');
+  // no year on the birthday: asked, and the tap saves straight away
+  await ev(`S.people.appa.dob = '--05-06'; save(); rerender();`);
   await click('#aboutCard [data-act="set-relage"][data-v="elder"]');
   eq(await ev('return S.people.appa.relAge'), 'elder', 'older or younger');
+  await ev(`S.people.appa.dob = '1961-05-06'; save(); rerender();`);
   await click('#aboutCard [data-act="set-dead"][data-v="1"]');
   ok(await ev(`return S.people.appa.dead && !!$('#aboutCard [data-act="qf-open"][data-id="dod"]')`), 'passed away, date row shows');
   await click('#aboutCard [data-act="set-dead"][data-v=""]');
@@ -681,6 +685,25 @@ await test('Person page: name and every detail change right on the page', async 
   await shot('person-inline-edit');
   await ev(`H.person('appa')`); await sleep(400); await click('[data-act="qf-open"][data-id="callAs"]'); await sleep(200);
   await shot('person-about-card');
+});
+
+await test('Add person: older or younger is worked out from the birthdays, not asked', async () => {
+  await fresh();
+  await ev(`push('edit', { id: '', relTo: '', circle: 'friend' })`); await sleep(400);
+  const state = `return [!!$('#pfAge label').hidden, $('#pfAgeKnown').hidden ? '' : $('#pfAgeKnown .pf-age-v').textContent]`;
+  const type = js => ev(`${js}; $('#pfDob .dfw').dispatchEvent(new Event('input', { bubbles: true }))`);
+  eq(await ev(state), [false, ''], 'no birthday yet: asked');
+  await type(`$('#pfDob input[type=date]').value = '1985-02-01'`);
+  eq(await ev(state), [true, 'Older (from birthdays)'], 'full birthday: older shown, not asked');
+  await click('#pfDob [data-act="df-mode"][data-id="md"]');
+  eq(await ev(state), [false, ''], 'day and month only: asked again');
+  await click('#pfDob [data-act="df-mode"][data-id="y"]');
+  await type(`$('#pfDob .df-y').value = '1995'`);
+  eq(await ev(state), [true, 'Younger (from birthdays)'], 'a different year alone is enough');
+  // saved: the birthday decides, so an answer chosen earlier isn't kept
+  await ev(`$('[name=relAge]').value = 'elder'; $('[name=name]').value = 'Karthi'; $('[name=gender]').value = 'm'`);
+  await click('[data-act="save-person"]'); await sleep(300);
+  eq(await ev(`const p = Object.values(S.people).find(x => x.name === 'Karthi'); return p && [p.dob, p.relAge]`), ['1995', ''], 'saved without the old answer');
 });
 
 await test('Every page and sheet opens without errors', async () => {
