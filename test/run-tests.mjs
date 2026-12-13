@@ -578,6 +578,32 @@ await test('Dates › Timeline: the family story, newest year first', async () =
   eq(await ev(`return [cur().p, cur().id]`), ['person', 'periyappa'], 'a row opens the person');
 });
 
+await test('Person page: their life, oldest first, with their age', async () => {
+  await fresh();
+  const life = async id => { await ev(`ui.stack = [{ p: 'home' }]; push('person', { id: ${JSON.stringify(id)} });`); await sleep(150);
+    return ev(`const c = $('#lifeCard'); return c && { h: c.querySelector('h3').textContent, rows: [...c.querySelectorAll('.r')].map(e => e.textContent.replace(/\\s+/g, ' ').trim()) }`); };
+  const a = await life('appa');
+  ok(a, 'Appa has a life card');
+  eq(a.h, 'Selvam’s life', 'title');
+  const at = s => a.rows.findIndex(r => r.includes(s));
+  ok(at('Born') === 0, 'born first: ' + a.rows[0]);
+  ok(a.rows[at('Married Lakshmi')].includes('Selvam was 24'), 'married at 24 (birthday in December, wedding in January): ' + a.rows[at('Married Lakshmi')]);
+  ok(at('Meena was born') > at('Married Lakshmi') && at('You were born') > at('Meena was born'), 'children in order: ' + a.rows.join(' | '));
+  ok(a.rows[at('You were born')].includes('Son'), 'named from Appa’s side');
+  ok(a.rows[at('You were born')].includes('Selvam was 29'), 'Appa’s age when you were born');
+  await ev(`window.scrollTo(0, $('#lifeCard').getBoundingClientRect().top + window.scrollY - 80)`); await sleep(250); await shot('12-person-life');
+  await click(`#lifeCard [data-act="person"][data-id="me"]`);
+  eq(await ev(`return cur().id`), 'me', 'a child row opens the child');
+  // a parent’s passing shows on your own card
+  await ev(`S.people.appa.dead = true; S.people.appa.dod = '2024-03-10'; render();`); await sleep(100);
+  const m = await life('me');
+  eq(m.h, 'Your life', 'your title');
+  ok(m.rows.some(r => r.includes('Selvam passed away') && r.includes('You were 33')), 'father’s passing on your card: ' + m.rows.join(' | '));
+  ok(!m.rows.some(r => r.includes('Housewarming')), 'nothing still to come');
+  // only a birth to show: no card
+  ok(!(await life('mama')), 'no card for someone with nothing saved');
+});
+
 await test('Calendar: one .ics file with every date, and Add to Google Calendar links', async () => {
   await fresh();
   await click('.me-btn'); eq((await page()).p, 'settings', 'settings');
