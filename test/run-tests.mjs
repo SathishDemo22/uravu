@@ -687,6 +687,30 @@ await test('Person page: name and every detail change right on the page', async 
   await shot('person-about-card');
 });
 
+await test('Birthday box: Full date keeps the day and month already saved, and asks only for the year', async () => {
+  await fresh();
+  await ev(`S.people.appa.dob = '--12-29'; save(); H.person('appa')`); await sleep(400);
+  await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
+  await click('#qfDate [data-act="df-mode"][data-id="full"]');
+  const vis = sel => `!$('${sel}').closest('.df-row').hidden`;
+  eq(await ev(`return [${vis('#qfDate .df-d')}, ${vis('#qfDate .df-y')}, ${vis('#qfDate input[type=date]')}, $('#qfDate .df-d').value, $('#qfDate .df-m').value, document.activeElement === $('#qfDate .df-y')]`),
+    [true, true, false, '29', '12', true], 'day and month shown filled in, the year box is next');
+  eq(await ev(`return $('#qfDate [aria-pressed="true"]').dataset.id`), 'full', 'Full date is the one picked');
+  await shot('dob-full-keeps-day-month');
+  await click('[data-act="qf-save"]');
+  eq(await ev('return [S.people.appa.dob, !!$("#qfDate")]'), ['--12-29', true], 'no year yet: not saved');
+  await ev(`$('#qfDate .df-y').value = '1994'`); await click('[data-act="qf-save"]');
+  eq(await ev('return S.people.appa.dob'), '1994-12-29', 'saved as a whole date');
+  // a whole date opens in the ordinary date box
+  await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
+  eq(await ev(`return [${vis('#qfDate input[type=date]')}, $('#qfDate input[type=date]').value]`), [true, '1994-12-29'], 'whole date in the date box');
+  await click('[data-act="qf-cancel"]');
+  // nothing typed yet: Full date is the plain date box
+  await ev(`push('edit', { id: '', relTo: '', circle: 'friend' })`); await sleep(400);
+  await click('#pfDob [data-act="df-mode"][data-id="md"]'); await click('#pfDob [data-act="df-mode"][data-id="full"]');
+  ok(await ev(`return ${vis('#pfDob input[type=date]')} && !(${vis('#pfDob .df-d')})`), 'empty: plain date box');
+});
+
 await test('Add person: older or younger is worked out from the birthdays, not asked', async () => {
   await fresh();
   await ev(`push('edit', { id: '', relTo: '', circle: 'friend' })`); await sleep(400);
