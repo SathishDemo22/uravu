@@ -86,6 +86,9 @@ async function go(url) {
   const loaded = new Promise(r => { const f = m => { if (m.method === 'Page.loadEventFired' && m.sessionId === S) { listeners.splice(listeners.indexOf(f), 1); r(); } }; listeners.push(f); });
   await cdp('Page.navigate', { url }); await loaded; await sleep(400);
 }
+// fills a date box (day, month, year) inside wrap: '1985-02-01', '--06-09', '1985' or ''
+const fillDate = (wrap, on) => `{ const w = document.querySelector('${wrap} .dfw'), p = dparts('${on}') || { y:0, m:0, d:0 }; w.querySelector('.df-d').value = p.d ? String(p.d) : ''; w.querySelector('.df-m').value = p.m ? String(p.m) : ''; w.querySelector('.df-y').value = p.y ? String(p.y) : ''; }`;
+const dateVals = wrap => `return ['.df-d', '.df-m', '.df-y'].map(c => document.querySelector('${wrap} .dfw ' + c).value)`;
 const click = async sel => { await ev(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('not found: ' + ${JSON.stringify(sel)}); el.click();`); await sleep(380); };
 const backGesture = async () => { await ev('history.back()'); await sleep(450); };
 async function center(sel) {
@@ -318,7 +321,7 @@ await test('＋ › Add date: fill the sheet and save', async () => {
   await touch('#fab'); await touch('.mi[data-go="event-new"]');
   let s = await page(); eq([s.p, s.sheet], ['event', true], 'date sheet');
   await shot('05-add-date-sheet');
-  await ev(`const f = $('#ef'); f.querySelector('[name=title]').value = 'Test day'; f.querySelector('[name=on]').value = '2020-01-05'; f.querySelector('.pick input[value="amma"]').checked = true;`);
+  await ev(`const f = $('#ef'); f.querySelector('[name=title]').value = 'Test day'; ${fillDate('#efOn', '2020-01-05')} f.querySelector('.pick input[value="amma"]').checked = true;`);
   await click('#sheet [data-act="save-event"]'); await sleep(300);
   s = await page(); eq([s.p, s.sheet], ['home', false], 'sheet closed after save');
   eq(await ev('return S.events.length'), n + 1, 'event saved');
@@ -331,8 +334,7 @@ await test('Anniversary with only the day and month, or only the year', async ()
   // the date form: day and month, every year
   await touch('#fab'); await touch('.mi[data-go="event-new"]');
   await ev(`const f = $('#ef'); f.querySelector('[name=title]').value = 'Wedding anniversary'; f.querySelector('.pick input[value="amma"]').checked = true;`);
-  await click('#efOn [data-act="df-mode"][data-id="md"]');
-  await ev(`$('#efOn .df-d').value = '9'; $('#efOn .df-m').value = '6'; $('#ef [name=yearly]').checked = false;`);
+  await ev(`${fillDate('#efOn', '--06-09')} $('#ef [name=yearly]').checked = false;`);
   await ev(`$('#efOn').scrollIntoView({ block: 'center' })`); await shot('05b-date-day-month');
   await click('#sheet [data-act="save-event"]');
   ok(await ev(`return /Add the year too/.test($('#err').textContent)`), 'one-time date without a year is refused');
@@ -341,13 +343,12 @@ await test('Anniversary with only the day and month, or only the year', async ()
   eq(e, ['--06-09', true, true, 0], 'saved without a year, comes round every year, no count of years');
   // reopen: the day and month boxes are chosen
   await ev(`H['event-edit'](S.events.at(-1).id)`); await sleep(400);
-  eq(await ev(`return [$('#efOn .dfw').dataset.mode, $('#efOn .df-d').value, $('#efOn .df-m').value]`), ['md', '9', '6'], 'reopens on Day & month');
+  eq(await ev(dateVals('#efOn')), ['9', '6', ''], 'reopens with the day and month, no year');
   await backGesture();
   // quick anniversary on the person page: only the year
   await ev(`H.person('appa')`); await sleep(400);
   await click('[data-act="qd-open"][data-id="anniversary"]');
-  await click('#qdWhen [data-act="df-mode"][data-id="y"]');
-  await ev(`$('#qdWhen .df-y').value = '1985'; $('#qdWhen').scrollIntoView({ block: 'center' })`); await shot('05c-quick-anniversary-year');
+  await ev(`${fillDate('#qdWhen', '1985')} $('#qdWhen').scrollIntoView({ block: 'center' })`); await shot('05c-quick-anniversary-year');
   await click('[data-act="qd-save"]');
   const a = await ev(`const e = S.events.at(-1); return [e.on, e.type, upcoming().some(x => x.id === e.id), !!document.querySelector('.r[data-act="event-edit"][data-id="' + e.id + '"] .cal.yr')]`);
   eq(a, ['1985', 'anniversary', false, true], 'year only: kept, shown with its year, not in the yearly list');
@@ -644,20 +645,21 @@ await test('Person page: name and every detail change right on the page', async 
   // birthday row in Important dates opens the birthday box
   await ev(`S.people.appa.dob = '1960-03-04'; save(); rerender();`);
   await click('.r[data-act="qf-open"][data-id="dob"]');
-  ok(await ev(`return $('#qfIn').type === 'date' && $('#qfIn').value === '1960-03-04'`), 'birthday box opens from the date row');
-  await ev(`$('#qfIn').value = '1961-05-06'`); await click('[data-act="qf-save"]');
+  eq(await ev(dateVals('#qfDate')), ['4', '3', '1960'], 'birthday box opens from the date row, filled in');
+  ok(await ev(`return document.activeElement === $('#qfIn')`), 'starts on the day');
+  await ev(fillDate('#qfDate', '1961-05-06')); await click('[data-act="qf-save"]');
   eq(await ev('return S.people.appa.dob'), '1961-05-06', 'birthday changed');
   // only the day and month: still comes round every year, with no age
   await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
-  await click('#aboutCard [data-act="df-mode"][data-id="md"]');
-  eq(await ev(`return [$('#qfDate .df-d').value, $('#qfDate .df-m').value, $('#qfDate .df-y').value]`), ['6', '5', '1961'], 'switching keeps the day and month');
-  await ev(`$('#qfDate .df-d').value = '29'; $('#qfDate .df-m').value = '2'`); await click('[data-act="qf-save"]');
+  ok(await ev(`return !$('#qfDate [data-act="df-mode"]') && /Leave it empty/.test($('#qfDate').textContent)`), 'one row of boxes, no tabs; says the year can be left out');
+  await ev(`$('#qfDate .df-y').value = '1961'; $('#qfDate .df-d').value = '29'; $('#qfDate .df-m').value = '2'`); await click('[data-act="qf-save"]');
+  eq(await ev('return [S.people.appa.dob, /Feb 1961 has no day 29/.test(document.body.textContent)]'), ['1961-05-06', true], '29 Feb in a short year is refused');
+  await ev(`$('#qfDate .df-y').value = ''`); await click('[data-act="qf-save"]');
   eq(await ev('return S.people.appa.dob'), '--02-29', 'birthday without a year');
   ok(await ev(`const r = upcoming().find(x => x.kind === 'birthday' && x.people[0] === 'appa'); return !!r && r.years === 0 && !/Turns/.test(document.body.innerText.split('Important dates')[1].split('About')[0])`), 'listed every year, no age');
   // only the year: shown as the year they were born, not in the yearly list
   await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
-  await click('#aboutCard [data-act="df-mode"][data-id="y"]');
-  await ev(`$('#qfDate .df-y').value = '19'`); await click('[data-act="qf-save"]');
+  await ev(`${fillDate('#qfDate', '')} $('#qfDate .df-y').value = '19'`); await click('[data-act="qf-save"]');
   eq(await ev('return S.people.appa.dob'), '--02-29', 'a short year is refused');
   await ev(`$('#qfDate .df-y').value = '1960'`); await click('[data-act="qf-save"]');
   eq(await ev(`return [S.people.appa.dob, upcoming().some(x => x.kind === 'birthday' && x.people[0] === 'appa'), $('.r[data-act="qf-open"][data-id="dob"] .t2').textContent, $('#aboutCard [data-id="dob"] .ab-v').textContent]`),
@@ -687,28 +689,19 @@ await test('Person page: name and every detail change right on the page', async 
   await shot('person-about-card');
 });
 
-await test('Birthday box: Full date keeps the day and month already saved, and asks only for the year', async () => {
+await test('Birthday box: one row of Day, Month and Year; adding the year to a saved day and month', async () => {
   await fresh();
   await ev(`S.people.appa.dob = '--12-29'; save(); H.person('appa')`); await sleep(400);
   await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
-  await click('#qfDate [data-act="df-mode"][data-id="full"]');
-  const vis = sel => `!$('${sel}').closest('.df-row').hidden`;
-  eq(await ev(`return [${vis('#qfDate .df-d')}, ${vis('#qfDate .df-y')}, ${vis('#qfDate input[type=date]')}, $('#qfDate .df-d').value, $('#qfDate .df-m').value, document.activeElement === $('#qfDate .df-y')]`),
-    [true, true, false, '29', '12', true], 'day and month shown filled in, the year box is next');
-  eq(await ev(`return $('#qfDate [aria-pressed="true"]').dataset.id`), 'full', 'Full date is the one picked');
-  await shot('dob-full-keeps-day-month');
-  await click('[data-act="qf-save"]');
-  eq(await ev('return [S.people.appa.dob, !!$("#qfDate")]'), ['--12-29', true], 'no year yet: not saved');
+  eq(await ev(dateVals('#qfDate')), ['29', '12', ''], 'day and month filled in, year empty');
+  await shot('dob-day-month-year');
   await ev(`$('#qfDate .df-y').value = '1994'`); await click('[data-act="qf-save"]');
   eq(await ev('return S.people.appa.dob'), '1994-12-29', 'saved as a whole date');
-  // a whole date opens in the ordinary date box
+  // a day with no month is not a date
   await click('#aboutCard [data-act="qf-open"][data-id="dob"]');
-  eq(await ev(`return [${vis('#qfDate input[type=date]')}, $('#qfDate input[type=date]').value]`), [true, '1994-12-29'], 'whole date in the date box');
+  await ev(`$('#qfDate .df-m').value = ''`); await click('[data-act="qf-save"]');
+  eq(await ev('return [S.people.appa.dob, !!$("#qfDate"), /Choose the month too/.test(document.body.textContent)]'), ['1994-12-29', true, true], 'day without a month refused');
   await click('[data-act="qf-cancel"]');
-  // nothing typed yet: Full date is the plain date box
-  await ev(`push('edit', { id: '', relTo: '', circle: 'friend' })`); await sleep(400);
-  await click('#pfDob [data-act="df-mode"][data-id="md"]'); await click('#pfDob [data-act="df-mode"][data-id="full"]');
-  ok(await ev(`return ${vis('#pfDob input[type=date]')} && !(${vis('#pfDob .df-d')})`), 'empty: plain date box');
 });
 
 await test('Add person: older or younger is worked out from the birthdays, not asked', async () => {
@@ -717,12 +710,11 @@ await test('Add person: older or younger is worked out from the birthdays, not a
   const state = `return [!!$('#pfAge label').hidden, $('#pfAgeKnown').hidden ? '' : $('#pfAgeKnown .pf-age-v').textContent]`;
   const type = js => ev(`${js}; $('#pfDob .dfw').dispatchEvent(new Event('input', { bubbles: true }))`);
   eq(await ev(state), [false, ''], 'no birthday yet: asked');
-  await type(`$('#pfDob input[type=date]').value = '1985-02-01'`);
+  await type(fillDate('#pfDob', '1985-02-01'));
   eq(await ev(state), [true, 'Older (from birthdays)'], 'full birthday: older shown, not asked');
-  await click('#pfDob [data-act="df-mode"][data-id="md"]');
+  await type(`$('#pfDob .df-y').value = ''`);
   eq(await ev(state), [false, ''], 'day and month only: asked again');
-  await click('#pfDob [data-act="df-mode"][data-id="y"]');
-  await type(`$('#pfDob .df-y').value = '1995'`);
+  await type(fillDate('#pfDob', '1995'));
   eq(await ev(state), [true, 'Younger (from birthdays)'], 'a different year alone is enough');
   // saved: the birthday decides, so an answer chosen earlier isn't kept
   await ev(`$('[name=relAge]').value = 'elder'; $('[name=name]').value = 'Karthi'; $('[name=gender]').value = 'm'`);

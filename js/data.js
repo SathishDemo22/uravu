@@ -418,58 +418,28 @@ function allDates() {
 const upcoming = () => allDates().filter(recurs).map(x => Object.assign({}, x, nextOcc(x.on))).sort((a, b) => a.days - b.days);
 const fmtDate = on => { const p = dparts(on); if (!p) return ''; return p.m ? `${p.d} ${MONTHS[p.m-1]}${p.y ? ' ' + p.y : ''}` : String(p.y); };
 
-/* ---------- a date box where the year, or the day and month, may not be known ---------- */
-const DF_MODES = [['full', 'Full date'], ['md', 'Day & month'], ['y', 'Year only']];
+/* ---------- a date box: day, month and year, any of which may be left out ---------- */
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-// attrs go on the full-date box (its id or name), so a whole date reads like a plain date box
+// all three for a whole date, only the day and month when the year isn't known, or only the year.
+// attrs (an id or name) go on the Day box, the first one, so focusing it starts the date
 function dateField(attrs, on, label) {
-  const p = dparts(on) || { y:0, m:0, d:0 }, mode = p.m && !p.y ? 'md' : p.y && !p.m ? 'y' : 'full';
-  const row = (m, cls, inner) => `<div class="df-row${cls}" data-m="${m}"${mode === m ? '' : ' hidden'}>${inner}</div>`;
+  const p = dparts(on) || { y:0, m:0, d:0 };
   const opt = (v, l, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${l}</option>`;
-  return `<div class="dfw" data-mode="${mode}">
-    <div class="seg sm df-seg" role="group" aria-label="${esc(label)}: what you know">${DF_MODES.map(([k, l]) => `<button type="button" data-act="df-mode" data-id="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
-    ${row('full', '', `<input type="date" ${attrs} value="${p.y && p.m ? esc(on) : ''}" aria-label="${esc(label)}">`)}
-    ${row('md', ' md', `<select class="df-d" aria-label="Day">${opt('', 'Day')}${Array.from({ length: 31 }, (_, i) => opt(i + 1, i + 1, p.d === i + 1)).join('')}</select><select class="df-m" aria-label="Month">${opt('', 'Month')}${MONTHS.map((l, i) => opt(i + 1, l, p.m === i + 1)).join('')}</select>`)}
-    ${row('y', '', `<input class="df-y" inputmode="numeric" maxlength="4" placeholder="Year, e.g. 1985" value="${p.y || ''}" aria-label="Year" autocomplete="off">`)}
+  return `<div class="dfw" role="group" aria-label="${esc(label)}">
+    <div class="df-row"><select ${attrs} class="df-d" aria-label="Day">${opt('', 'Day')}${Array.from({ length: 31 }, (_, i) => opt(i + 1, i + 1, p.d === i + 1)).join('')}</select><select class="df-m" aria-label="Month">${opt('', 'Month')}${MONTHS.map((l, i) => opt(i + 1, l, p.m === i + 1)).join('')}</select><input class="df-y" inputmode="numeric" maxlength="4" placeholder="Year" value="${p.y || ''}" aria-label="Year" autocomplete="off"></div>
+    <p class="df-hint">Don’t know the year? Leave it empty. Only the year is fine too.</p>
   </div>`;
 }
-// switching keeps what was typed: a whole date fills the day, month and year boxes, and they fill it back
-function dfMode(w, mode) {
-  const full = w.querySelector('input[type=date]'), d = w.querySelector('.df-d'), m = w.querySelector('.df-m'), y = w.querySelector('.df-y');
-  if (w.dataset.mode === 'full' && !w.dataset.parts) { const fp = dparts(full.value); if (fp) { d.value = String(fp.d); m.value = String(fp.m); y.value = String(fp.y); } }
-  else if (d.value && m.value && /^\d{4}$/.test(y.value.trim())) full.value = `${y.value.trim()}-${pad(m.value)}-${pad(d.value)}`;
-  // a whole date that the date box can't hold yet (no year, or no day and month): show the day, month and year boxes, filled in
-  const parts = mode === 'full' && !full.value && !!(d.value || m.value || y.value.trim());
-  if (parts) w.dataset.parts = '1'; else delete w.dataset.parts;
-  w.dataset.mode = mode;
-  w.querySelectorAll('.df-row').forEach(r => { r.hidden = parts ? r.dataset.m === 'full' : r.dataset.m !== mode; });
-  w.querySelectorAll('[data-act="df-mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === mode)));
-  (parts ? [d, m, y].find(x => !x.value.trim()) : w.querySelector(`.df-row[data-m="${mode}"] :is(input, select)`))?.focus();
-}
-// { on } ('' when left empty) or { err }
+// { on } ('' when left empty) or { err }: 'YYYY-MM-DD', '--MM-DD' (no year) or 'YYYY' (year only)
 function readDate(w) {
   if (!w) return { on: '' };
-  if (w.dataset.mode === 'y') {
-    const v = w.querySelector('.df-y').value.trim();
-    return !v ? { on: '' } : /^\d{4}$/.test(v) && +v >= 1800 && +v <= 2200 ? { on: v } : { err: 'Type the year as 4 numbers, like 1985.' };
-  }
-  if (w.dataset.mode === 'md') {
-    const d = +w.querySelector('.df-d').value, m = +w.querySelector('.df-m').value;
-    if (!d && !m) return { on: '' };
-    if (!d || !m) return { err: 'Choose both the day and the month.' };
-    if (d > MONTH_DAYS[m - 1]) return { err: `${MONTHS[m - 1]} has no day ${d}.` };
-    return { on: `--${pad(m)}-${pad(d)}` };
-  }
-  if (w.dataset.parts) {   // a whole date typed into the day, month and year boxes
-    const d = +w.querySelector('.df-d').value, m = +w.querySelector('.df-m').value, y = w.querySelector('.df-y').value.trim();
-    if (!d && !m && !y) return { on: '' };
-    if (!d || !m || !y) return { err: 'Fill in the day, month and year, or choose Day & month or Year only.' };
-    if (!/^\d{4}$/.test(y) || +y < 1800 || +y > 2200) return { err: 'Type the year as 4 numbers, like 1985.' };
-    const on = `${y}-${pad(m)}-${pad(d)}`;
-    if (d > MONTH_DAYS[m - 1] || dparts(new Date(Date.UTC(+y, m - 1, d)).toISOString().slice(0, 10))?.d !== d) return { err: `${MONTHS[m - 1]} ${y} has no day ${d}.` };
-    return { on };
-  }
-  return { on: w.querySelector('input[type=date]').value };
+  const d = +w.querySelector('.df-d').value, m = +w.querySelector('.df-m').value, y = w.querySelector('.df-y').value.trim();
+  if (!d && !m && !y) return { on: '' };
+  if (y && (!/^\d{4}$/.test(y) || +y < 1800 || +y > 2200)) return { err: 'Type the year as 4 numbers, like 1985.' };
+  if (!d && !m) return { on: y };
+  if (!d || !m) return { err: `Choose the ${d ? 'month' : 'day'} too${y ? '' : ', or leave both empty to save only the year'}.` };
+  if (d > MONTH_DAYS[m - 1] || (y && m === 2 && d === 29 && new Date(Date.UTC(+y, 1, 29)).getUTCMonth() !== 1)) return { err: `${MONTHS[m - 1]}${y && m === 2 ? ' ' + y : ''} has no day ${d}.` };
+  return { on: `${y || '-'}-${pad(m)}-${pad(d)}` };
 }
 const lifeTxt = p => 'Passed away' + (p.dod ? ' on ' + fmtDate(p.dod) : '') + (p.dob ? ', born ' + fmtDate(p.dob) : '');
 const whenTxt = d => d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`;

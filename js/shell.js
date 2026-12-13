@@ -432,11 +432,10 @@ const H = {
   'qh-open': () => { const c = cur(); delete c.qf; c.qh = 1; rerender(); $('#qhName')?.focus(); },
   'qh-cancel': () => { delete cur().qh; rerender(); },
   'qh-save': () => qhSave(),
-  'qf-open': id => { const c = cur(); delete c.qh; c.qf = id; rerender(); const w = $('#qfIn')?.closest('.dfw'), t = w ? w.querySelector('.df-row:not([hidden]) :is(input, select)') : $('#qfIn'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } },
+  'qf-open': id => { const c = cur(); delete c.qh; c.qf = id; rerender(); const t = $('#qfIn'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } },
   'qf-cancel': () => { delete cur().qf; rerender(); },
   'qf-save': () => qfSave(),
   'dob-clear': (id, a) => arm(a, 'Tap again to remove', () => { S.people[id].dob = ''; delete cur().qf; save(); rerender(); toast('Birthday removed'); }),
-  'df-mode': (mode, a) => { dfMode(a.closest('.dfw'), mode); if (a.closest('#pfDob')) pfAgeUpd(); },
   'contact-pick': () => pickContact(),
   'contact-tel': id => contactTel(id),
   'import-pick': () => importPick(),
@@ -621,7 +620,7 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || !e.target.closest) return;
   if (e.target.closest('#qlike')) { e.preventDefault(); qlikeSave(); }
-  else if (e.target.id === 'qfIn') { e.preventDefault(); qfSave(); }
+  else if (e.target.id === 'qfIn' || e.target.closest('#qfDate')) { e.preventDefault(); qfSave(); }
   else if (e.target.closest('.ph-edit')) { e.preventDefault(); qhSave(); }
   else if (e.target.id === 'askIn' && !e.shiftKey) { e.preventDefault(); askAI(e.target.value); }
 });
