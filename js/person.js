@@ -278,6 +278,7 @@ function pgPerson(c) {
       ${yearly.length || once.length || born ? `<div class="rows">${yearly.map(x => dateRow(x, x.kind === 'birthday' ? 'Birthday' : x.title, x.kind === 'birthday' ? 'dob' : x.kind === 'memorial' ? 'dod' : '')).join('')}${born}${once.map(momentRow).join('')}</div>` : `<p class="muted" style="margin:0">No dates yet.</p>`}
       ${yearly.filter(x => x.kind === 'birthday' || x.kind === 'memorial').map(x => gcalBtn(Object.assign({}, x, { yearly: true, title: x.kind === 'memorial' ? `${p.name}’s remembrance day` : x.title }), x.kind === 'birthday' ? 'Add birthday to Google Calendar' : 'Add remembrance day to Google Calendar')).join('')}
       ${quickDate(id, c)}</section>
+    ${lifeCard(id)}
     ${aboutCard(id, c)}
     ${funcsCard(id, c)}
     ${likesCard(id)}

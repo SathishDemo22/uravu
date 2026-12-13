@@ -172,27 +172,39 @@ function pgDates(c) {
 // The family's story: births, weddings, moments, functions held and passings, newest year first.
 // Only you and your family, and only what has a year and has already happened.
 const inStory = id => id === S.me || S.people[id]?.circle === 'family';
+const tlWho = id => id === S.me ? 'You' : S.people[id]?.name;
+const isWedding = e => e.type === 'anniversary' && e.people.filter(id => S.people[id]).length === 2;
+// Age on a date, from a birth date; null when either year isn't known. Without a day and month it counts whole years.
+function ageAt(dob, on) {
+  const b = dparts(dob), d = dparts(on); if (!b?.y || !d?.y) return null;
+  return d.y - b.y - (b.m && d.m && (d.m < b.m || (d.m === b.m && d.d < b.d)) ? 1 : 0);
+}
+// Adds a timeline row to list when the date has a year and isn't in the future
+function tlAdd(list, on, o) {
+  const p = dparts(on); if (!p || !p.y) return;
+  const t = today(), key = `${p.y}-${pad(p.m)}-${pad(p.d)}`;
+  if (key > `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`) return;
+  list.push(Object.assign({ p, key, on }, o));
+}
+function tlRow(x) {
+  return `<button class="r" data-act="${x.act}" data-id="${esc(x.id)}">${calBox(x.p)}
+      <span class="tx"><span class="t1">${x.ic} ${esc(x.t1)}</span>${x.t2 ? `<span class="t2">${x.t2}</span>` : ''}</span></button>`;
+}
 function timeline() {
-  const t = today(), now = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, list = [];
-  const who = id => id === S.me ? 'You' : S.people[id]?.name;
-  const add = (on, o) => {
-    const p = dparts(on); if (!p || !p.y) return;
-    const key = `${p.y}-${pad(p.m)}-${pad(p.d)}`; if (key > now) return;
-    list.push(Object.assign({ p, key }, o));
-  };
+  const list = [], add = (on, o) => tlAdd(list, on, o), who = tlWho;
   for (const p of Object.values(S.people)) {
     if (!inStory(p.id)) continue;
     const rel = p.id === S.me ? '' : termLine(kinOf(p.id));
     add(p.dob, { ic: '👶', t1: p.id === S.me ? 'You were born' : `${p.name} was born`, t2: rel, act: 'person', id: p.id });
     if (p.dead) {
-      const b = dparts(p.dob), d = dparts(p.dod), age = b?.y && d?.y ? d.y - b.y - (b.m && d.m && (d.m < b.m || (d.m === b.m && d.d < b.d)) ? 1 : 0) : null;
+      const age = ageAt(p.dob, p.dod);
       add(p.dod, { ic: '🕯️', t1: `${p.name} passed away`, t2: [rel, age > 0 ? `aged ${age}` : ''].filter(Boolean).join(', '), act: 'person', id: p.id });
     }
   }
   for (const e of S.events) {
     if (e.people.length && !e.people.some(inStory)) continue;
     const names = e.people.map(who).filter(Boolean);
-    const wed = e.type === 'anniversary' && names.length === 2;
+    const wed = isWedding(e);
     add(e.on, { ic: wed ? '💍' : e.type === 'milestone' ? '⭐' : '📌', t1: wed ? `${names.join(' & ')} got married` : e.title,
       t2: esc(wed ? e.title : names.join(', ')), act: 'event-edit', id: e.id });
   }
@@ -208,10 +220,36 @@ function timelineHTML() {
       year = x.p.y; const ago = ty - year;
       h += `<h3 class="subh tl-year">${year}<span>${ago <= 0 ? 'This year' : ago === 1 ? '1 year ago' : ago + ' years ago'}</span></h3>`;
     }
-    h += `<button class="r" data-act="${x.act}" data-id="${esc(x.id)}">${calBox(x.p)}
-      <span class="tx"><span class="t1">${x.ic} ${esc(x.t1)}</span>${x.t2 ? `<span class="t2">${x.t2}</span>` : ''}</span></button>`;
+    h += tlRow(x);
   }
   return h;
+}
+// One person's life, oldest first: born, married, children born, moments, parents and spouse passing, passed away.
+// Each row says how old they were, when both years are known.
+function lifeOf(id) {
+  const p = S.people[id], isMe = id === S.me, list = [];
+  const kinFrom = o => { const saved = EGO; try { EGO = id; return termLine(kinOf(o)); } finally { EGO = saved; } };
+  const add = (on, o) => {
+    const a = ageAt(p.dob, on), when = a === null || a < 0 || on === p.dob ? '' : `${isMe ? 'You' : p.name} ${isMe ? 'were' : 'was'} ${a}`;
+    tlAdd(list, on, Object.assign(o, { t2: [o.t2, when].filter(Boolean).join(', ') }));
+  };
+  add(p.dob, { ic: '👶', t1: 'Born', act: 'qf-open', id: 'dob' });
+  for (const e of S.events.filter(e => e.people.includes(id))) {
+    if (isWedding(e)) { const o = e.people.find(x => x !== id); add(e.on, { ic: '💍', t1: `Married ${o === S.me ? 'you' : S.people[o].name}`, act: 'event-edit', id: e.id }); }
+    else add(e.on, { ic: e.type === 'milestone' ? '⭐' : '📌', t1: e.title, t2: esc(e.people.filter(x => x !== id).map(tlWho).filter(Boolean).join(', ')), act: 'event-edit', id: e.id });
+  }
+  const kids = S.edges.filter(e => e.type === 'parent' && e.parent === id).map(e => e.child);
+  for (const k of new Set(kids)) { const c = S.people[k]; if (c) add(c.dob, { ic: '👶', t1: `${k === S.me ? 'You were' : c.name + ' was'} born`, t2: kinFrom(k), act: 'person', id: k }); }
+  const parents = S.edges.filter(e => e.type === 'parent' && e.child === id).map(e => e.parent);
+  for (const o of new Set([...parents, ...spousesOf(id)])) { const q = S.people[o]; if (q && q.dead) add(q.dod, { ic: '🕯️', t1: `${q.name} passed away`, t2: kinFrom(o), act: 'person', id: o }); }
+  if (p.dead) add(p.dod, { ic: '🕯️', t1: 'Passed away', act: 'qf-open', id: 'dod' });
+  return list.sort((a, b) => a.key.localeCompare(b.key));
+}
+// The card on a person's page; only when there is more than a birth to show
+function lifeCard(id) {
+  const list = lifeOf(id), p = S.people[id];
+  if (list.length < 2) return '';
+  return `<section class="card" id="lifeCard"><h3>${id === S.me ? 'Your life' : esc(p.name) + '’s life'}</h3><div class="rows">${list.map(tlRow).join('')}</div></section>`;
 }
 const GEN_LABEL = g => ({ 3:['Great-grandparents','கொள்ளு தாத்தா பாட்டி'], 2:['Grandparents','தாத்தா பாட்டி'], 1:['Parents’ generation','பெற்றோர் தலைமுறை'],
   0:['Your generation','உங்கள் தலைமுறை'], '-1':['Children’s generation','பிள்ளைகள்'], '-2':['Grandchildren','பேரப்பிள்ளைகள்'], '-3':['Great-grandchildren','கொள்ளுப் பேரப்பிள்ளைகள்'], '-4':['Great-great-grandchildren','எள்ளுப் பேரப்பிள்ளைகள்'] }[g] || [g > 0 ? 'Elders' : 'Younger generations', '']);
