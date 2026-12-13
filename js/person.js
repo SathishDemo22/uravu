@@ -108,13 +108,17 @@ function aboutCard(id, c) {
   const p = S.people[id], isMe = id === S.me;
   const sb = (act, attrs, on, l) => `<button data-act="${act}" data-id="${esc(id)}" ${attrs} aria-pressed="${on}">${l}</button>`;
   const segRow = (label, btns) => `<div class="ab-row"><span class="ab-l">${label}</span><div class="seg sm">${btns}</div></div>`;
+  const byBday = isMe ? '' : bdayCmp(id, S.me);   // both birthdays have a year: no need to ask
+  const ageRow = isMe ? '' : byBday
+    ? `<div class="ab-row"><span class="ab-l">Older or younger than you</span><span class="ab-v">${byBday === 'e' ? 'Older' : 'Younger'} (from birthdays)</span></div>`
+    : segRow('Older or younger than you', sb('set-relage', 'data-v=""', !p.relAge, 'Not sure') + sb('set-relage', 'data-v="elder"', p.relAge === 'elder', 'Older') + sb('set-relage', 'data-v="younger"', p.relAge === 'younger', 'Younger'));
   return `<section class="card" id="aboutCard"><h3>About ${isMe ? 'you' : esc(p.name)}</h3>
     ${segRow('Gender', sb('set-gender', 'data-g="m"', p.gender === 'm', 'Male') + sb('set-gender', 'data-g="f"', p.gender === 'f', 'Female'))}
     ${isMe ? '' : segRow('Alive or passed away', sb('set-dead', 'data-v=""', !p.dead, 'Alive') + sb('set-dead', 'data-v="1"', !!p.dead, 'Passed away'))}
     ${p.dead ? fieldRow(id, c, 'dod') : ''}
     ${fieldRow(id, c, 'dob')}
     ${fieldRow(id, c, 'phone')}
-    ${isMe ? '' : segRow('Older or younger than you', sb('set-relage', 'data-v=""', !p.relAge, 'Not sure') + sb('set-relage', 'data-v="elder"', p.relAge === 'elder', 'Older') + sb('set-relage', 'data-v="younger"', p.relAge === 'younger', 'Younger'))}
+    ${ageRow}
     ${isMe ? '' : fieldRow(id, c, 'callAs')}
     ${fieldRow(id, c, 'groups')}
   </section>`;
@@ -349,7 +353,8 @@ function pgEdit(c) {
     <label class="fld">How or where you met <span class="hint">Helpful for friends and new people</span><textarea name="metHow"></textarea></label>
     <details class="more"><summary>More details</summary>
       <label class="fld">Nickname<input name="nickname" value="" autocomplete="off"></label>
-      <div class="two"><label class="fld">Older or younger than you?<select name="relAge">${opt('', 'Not sure', true)}${opt('elder', 'Older')}${opt('younger', 'Younger')}</select></label></div>
+      <div class="two" id="pfAge"><label class="fld">Older or younger than you?<select name="relAge">${opt('', 'Not sure', true)}${opt('elder', 'Older')}${opt('younger', 'Younger')}</select></label>
+        <p class="fld" id="pfAgeKnown" hidden><span>Older or younger than you</span><span class="hint pf-age-v"></span></p></div>
       <label class="fld">What do you call them? <span class="hint">Only if your family uses a different word</span><input name="callAs" value="" placeholder="e.g. சின்ன மாமா" class="ta" autocomplete="off"></label>
       <label class="fld">Groups <span class="hint">Separate with commas, like College gang, Office team</span><input name="groups" value="" autocomplete="off"></label>
       <label class="fld">Notes<textarea name="notes"></textarea></label>
@@ -444,6 +449,14 @@ function removeLinks(grp) {
   }
   kc = {};
 }
+// the birthday typed so far and your own birthday both have a year: show the answer instead of asking
+function pfAgeUpd() {
+  const w = $('#pfDob .dfw'), box = $('#pfAge'); if (!w || !box) return;
+  const r = readDate(w), k = r.err ? '' : dobCmp(r.on, S.people[S.me]?.dob);
+  box.querySelector('label').hidden = !!k;
+  const known = $('#pfAgeKnown'); known.hidden = !k;
+  known.querySelector('.pf-age-v').textContent = k ? `${k === 'e' ? 'Older' : 'Younger'} (from birthdays)` : '';
+}
 function formErr(m, focusSel) { const er = $('#err'); er.textContent = m; er.hidden = false; if (focusSel) $(focusSel)?.focus(); }
 function renderPending() {
   const el = $('#pending'); if (!el) return;
@@ -472,7 +485,7 @@ function savePerson() {
   const id = uid(); S.people[id] = blankPerson(id);
   const p = S.people[id];
   Object.assign(p, { name, tamilName:val('tamilName'), nickname:val('nickname'), gender:val('gender'), dob:dob.on, phone:val('phone'),
-    groups: val('groups').split(',').map(x => x.trim()).filter(Boolean), notes:val('notes'), relAge:val('relAge'), callAs:val('callAs'), metHow:val('metHow') });
+    groups: val('groups').split(',').map(x => x.trim()).filter(Boolean), notes:val('notes'), relAge: dobCmp(dob.on, S.people[S.me]?.dob) ? '' : val('relAge'), callAs:val('callAs'), metHow:val('metHow') });
   p.dead = val('dead') === '1'; p.dod = p.dead ? val('dod') : '';
   if (famL && (famL.to === S.me || S.people[famL.to].circle === 'family')) p.circle = 'family';
   else if (circs.length) p.circle = circs.includes('family') ? 'family' : circs[0];
