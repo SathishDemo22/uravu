@@ -554,6 +554,30 @@ await test('Download: guest list, family tree image, document photo', async () =
   const j = await waitDownload(/\.jpg$/); ok(fs.statSync(j.file).size > 500, 'photo saved');
 });
 
+await test('Dates › Timeline: the family story, newest year first', async () => {
+  await fresh();
+  await ev(`ui.stack = [{ p: 'home' }, { p: 'dates' }]; render();`); await sleep(200);
+  await click('[data-act="tab"][data-id="life"]');
+  const t = await ev(`return { years: [...document.querySelectorAll('.tl-year')].map(h => +h.firstChild.textContent), rows: [...document.querySelectorAll('#app .rows .r .t1')].map(e => e.textContent) }`);
+  ok(t.years.length > 3, 'year headings shown');
+  eq(t.years, [...t.years].sort((a, b) => b - a), 'years newest first');
+  eq(new Set(t.years).size, t.years.length, 'each year once');
+  ok(t.rows.some(r => r.includes('You were born')), 'your birth');
+  ok(t.rows.some(r => r.includes('Selvam & Lakshmi got married')), 'parents’ wedding from the anniversary');
+  ok(t.rows.some(r => r.includes('You & Divya got married')), 'your wedding');
+  ok(t.rows.some(r => r.includes('Senthil’s first job')), 'a moment');
+  ok(!t.rows.some(r => r.includes('Arjun was born')), 'friends’ birthdays left out');
+  ok(!t.rows.some(r => r.includes('Housewarming')), 'a function still to come left out');
+  await shot('12-timeline');
+  // a passing, with the age, and a year-only birth
+  await ev(`S.people.periyappa.dead = true; S.people.periyappa.dod = '2020-11-19'; S.people.akka.dob = '1987'; render();`); await sleep(100);
+  const rows = await ev(`return [...document.querySelectorAll('#app .rows .r')].map(e => e.textContent.replace(/\\s+/g, ' '))`);
+  ok(rows.some(r => r.includes('Murugan passed away') && r.includes('aged 64')), 'passing with age: ' + rows.find(r => r.includes('Murugan passed')));
+  ok(rows.some(r => r.includes('Meena was born') && r.includes('Year')), 'year-only birth');
+  await click('[data-act="person"][data-id="periyappa"]');
+  eq(await ev(`return [cur().p, cur().id]`), ['person', 'periyappa'], 'a row opens the person');
+});
+
 await test('Calendar: one .ics file with every date, and Add to Google Calendar links', async () => {
   await fresh();
   await click('.me-btn'); eq((await page()).p, 'settings', 'settings');
@@ -725,7 +749,7 @@ await test('Add person: older or younger is worked out from the birthdays, not a
 await test('Every page and sheet opens without errors', async () => {
   await fresh();
   const list = await ev(`const f = S.funcs[0].id, d = S.docs[0], dr = S.docs.find(x => x.terms.length);
-    return [['people', {}], ['people', { f: 'friend' }], ['dates', {}], ['dates', { tab: 'once' }], ['family', {}], ['family', { pov: 'amma' }], ['family', { full: true }],
+    return [['people', {}], ['people', { f: 'friend' }], ['dates', {}], ['dates', { tab: 'once' }], ['dates', { tab: 'life' }], ['family', {}], ['family', { pov: 'amma' }], ['family', { full: true }],
       ['person', { id: 'me' }], ['person', { id: 'appa' }], ['person', { id: 'arjun' }], ['person', { id: 'joseph' }], ['person', { id: 'appa', qh: 1 }], ['person', { id: 'appa', qf: 'groups' }], ['edit', { id: '', relTo: 'appa' }],
       ['event', { eid: '' }], ['event', { eid: S.events[0].id }], ['settings', {}], ['genders', {}], ['living', {}], ['moi', {}], ['docs', {}], ['docs', { f: 'due' }],
       ['doc', { id: d.id }], ['docedit', { id: d.id }], ['docedit', { id: '', type: 'health_ins' }], ['docedit', { id: '' }], ['term', { doc: dr.id, term: '' }], ['term', { doc: dr.id, term: dr.terms[0].id }],

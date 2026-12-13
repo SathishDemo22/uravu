@@ -637,3 +637,7 @@ body.read-only .app{padding-top:34px}
 .dfw .df-row input:focus,.dfw .df-row select:focus{outline:none;border-color:var(--primary)}
 .qrow + #qdWhen{margin-top:8px}
 .cal.yr b{font-size:.95rem}
+/* Dates › Timeline: a year heading over that year's rows */
+.tl-year{display:flex;align-items:baseline;gap:8px;margin:22px 0 4px;font-size:1.05rem;color:var(--ink);font-weight:700}
+.tl-year:first-child{margin-top:8px}
+.tl-year span{font-size:.8rem;font-weight:600;color:var(--muted)}
