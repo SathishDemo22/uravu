@@ -164,9 +164,54 @@ function pgDates(c) {
   const chip = (id, label) => `<button class="chip" data-act="tab" data-id="${id}" aria-pressed="${tab === id}">${label}</button>`;
   const body = tab === 'up'
     ? (() => { const up = upcoming(); return up.length ? up.map(x => dateRow(x)).join('') + calCard() : `<p class="empty">No yearly dates yet. Add birthdays to people, or add an anniversary.</p>`; })()
+    : tab === 'life' ? timelineHTML()
     : (() => { const once = S.events.filter(e => !recurs(e) && e.on).sort((a, b) => b.on.localeCompare(a.on)); return once.length ? once.map(momentRow).join('') : `<p class="empty">Save one-time moments here, like someone’s first day at work.</p>`; })();
   return bar('Dates', `<button class="icon-btn" data-act="event-new" data-id="" aria-label="Add date">${ICON.addDate}</button>`) +
-    `<div class="chips">${chip('up', 'Every year')}${chip('once', 'Moments')}</div><div class="rows">${body}</div>`;
+    `<div class="chips">${chip('up', 'Every year')}${chip('once', 'Moments')}${chip('life', 'Timeline')}</div><div class="rows">${body}</div>`;
+}
+// The family's story: births, weddings, moments, functions held and passings, newest year first.
+// Only you and your family, and only what has a year and has already happened.
+const inStory = id => id === S.me || S.people[id]?.circle === 'family';
+function timeline() {
+  const t = today(), now = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, list = [];
+  const who = id => id === S.me ? 'You' : S.people[id]?.name;
+  const add = (on, o) => {
+    const p = dparts(on); if (!p || !p.y) return;
+    const key = `${p.y}-${pad(p.m)}-${pad(p.d)}`; if (key > now) return;
+    list.push(Object.assign({ p, key }, o));
+  };
+  for (const p of Object.values(S.people)) {
+    if (!inStory(p.id)) continue;
+    const rel = p.id === S.me ? '' : termLine(kinOf(p.id));
+    add(p.dob, { ic: '👶', t1: p.id === S.me ? 'You were born' : `${p.name} was born`, t2: rel, act: 'person', id: p.id });
+    if (p.dead) {
+      const b = dparts(p.dob), d = dparts(p.dod), age = b?.y && d?.y ? d.y - b.y - (b.m && d.m && (d.m < b.m || (d.m === b.m && d.d < b.d)) ? 1 : 0) : null;
+      add(p.dod, { ic: '🕯️', t1: `${p.name} passed away`, t2: [rel, age > 0 ? `aged ${age}` : ''].filter(Boolean).join(', '), act: 'person', id: p.id });
+    }
+  }
+  for (const e of S.events) {
+    if (e.people.length && !e.people.some(inStory)) continue;
+    const names = e.people.map(who).filter(Boolean);
+    const wed = e.type === 'anniversary' && names.length === 2;
+    add(e.on, { ic: wed ? '💍' : e.type === 'milestone' ? '⭐' : '📌', t1: wed ? `${names.join(' & ')} got married` : e.title,
+      t2: esc(wed ? e.title : names.join(', ')), act: 'event-edit', id: e.id });
+  }
+  for (const f of S.funcs || []) add(f.on, { ic: funcIcon(f), t1: f.title, t2: esc(f.venue || ''), act: 'func', id: f.id });
+  return list.sort((a, b) => b.key.localeCompare(a.key));
+}
+function timelineHTML() {
+  const list = timeline(), ty = today().getFullYear();
+  if (!list.length) return `<p class="empty">Add birthdays with the year, weddings and moments, and your family’s story shows up here, year by year.</p>`;
+  let h = '', year = null;
+  for (const x of list) {
+    if (x.p.y !== year) {
+      year = x.p.y; const ago = ty - year;
+      h += `<h3 class="subh tl-year">${year}<span>${ago <= 0 ? 'This year' : ago === 1 ? '1 year ago' : ago + ' years ago'}</span></h3>`;
+    }
+    h += `<button class="r" data-act="${x.act}" data-id="${esc(x.id)}">${calBox(x.p)}
+      <span class="tx"><span class="t1">${x.ic} ${esc(x.t1)}</span>${x.t2 ? `<span class="t2">${x.t2}</span>` : ''}</span></button>`;
+  }
+  return h;
 }
 const GEN_LABEL = g => ({ 3:['Great-grandparents','கொள்ளு தாத்தா பாட்டி'], 2:['Grandparents','தாத்தா பாட்டி'], 1:['Parents’ generation','பெற்றோர் தலைமுறை'],
   0:['Your generation','உங்கள் தலைமுறை'], '-1':['Children’s generation','பிள்ளைகள்'], '-2':['Grandchildren','பேரப்பிள்ளைகள்'], '-3':['Great-grandchildren','கொள்ளுப் பேரப்பிள்ளைகள்'], '-4':['Great-great-grandchildren','எள்ளுப் பேரப்பிள்ளைகள்'] }[g] || [g > 0 ? 'Elders' : 'Younger generations', '']);
