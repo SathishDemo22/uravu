@@ -274,8 +274,9 @@ await test('The address shows the page; refresh and links open the same place', 
 await test('Pages slide: the old page moves out while the new one moves in', async () => {
   await fresh();
   await touch('.tab[data-id="people"]');
-  await ev(`H.person('appa')`); await sleep(110); await shot('12-slide-midway');
-  const g =await ev(`const g = $('.ghost'); return g ? { cls: g.className, ids: g.querySelectorAll('[id]').length, inert: g.inert } : null`);
+  // looked at inside the page, 110ms into the 300ms slide: a second round trip from here can land after the slide has ended
+  const g = await ev(`H.person('appa'); await new Promise(r => setTimeout(r, 110)); const g = $('.ghost'); return g ? { cls: g.className, ids: g.querySelectorAll('[id]').length, inert: g.inert } : null`);
+  await shot('12-slide-midway');
   ok(g && g.cls.includes('fwd'), 'old page shown while sliding'); eq([g.ids, g.inert], [0, true], 'copy has no ids and cannot be tapped');
   await sleep(700); ok(await ev(`return !$('.ghost')`), 'copy removed after the slide');
   await backGesture(); ok(await ev(`return !$('.ghost')`), 'and after going back');
@@ -576,6 +577,32 @@ await test('Dates › Timeline: the family story, newest year first', async () =
   ok(rows.some(r => r.includes('Meena was born') && r.includes('Year')), 'year-only birth');
   await click('[data-act="person"][data-id="periyappa"]');
   eq(await ev(`return [cur().p, cur().id]`), ['person', 'periyappa'], 'a row opens the person');
+});
+
+await test('Timeline › Missing from the story: add a year, and they join the timeline', async () => {
+  await fresh();
+  await ev(`S.people.priya.dob = '--05-10'; save(); ui.stack = [{ p: 'home' }, { p: 'dates', tab: 'life' }]; render();`); await sleep(200);
+  const m = await ev(`const s = $('#tlMiss'); return s && { n: +s.querySelector('h3 .n').textContent, shown: s.querySelectorAll(':scope > .rows .r').length, more: s.querySelector('summary')?.textContent,
+    ids: [...s.querySelectorAll('[data-act="add-year"]')].map(b => b.dataset.id), priya: s.querySelector('[data-id="priya"]').textContent.replace(/\\s+/g, ' ') }`);
+  ok(m, 'section shown');
+  eq(m.n, 6, 'six in the family with no birth year');
+  eq(m.shown, 5, 'five shown'); eq(m.more, 'Show 1 more', 'the rest folded away');
+  ok(!m.ids.includes('me') && !m.ids.includes('arjun'), 'you have a year, friends left out');
+  ok(m.ids.indexOf('mama') < m.ids.indexOf('priya'), 'elders first: ' + m.ids.join(','));
+  ok(m.priya.includes('born 10 May, year not saved'), 'day and month already known: ' + m.priya);
+  await ev(`window.scrollTo(0, $('#tlMiss').getBoundingClientRect().top + window.scrollY - 80)`); await sleep(250); await shot('12-timeline-missing');
+  // tap: their page, birthday box open, cursor in Year; the day and month stay
+  await click('#tlMiss [data-act="add-year"][data-id="priya"]'); await sleep(200);
+  eq(await ev(`return [cur().p, cur().id, cur().qf, document.activeElement.classList.contains('df-y'), $('#qfDate .df-d').value, $('#qfDate .df-m').value]`), ['person', 'priya', 'dob', true, '10', '5'], 'birthday box open at Year');
+  await ev(`$('#qfDate .df-y').value = '1996'`); await click('[data-act="qf-save"]');
+  eq(await ev(`return S.people.priya.dob`), '1996-05-10', 'saved with the day and month');
+  await ev(`back()`); await sleep(400);
+  eq(await ev(`return [cur().p, cur().tab]`), ['dates', 'life'], 'back to the timeline');
+  ok(await ev(`return [...document.querySelectorAll('#app .rows .r .t1')].some(e => e.textContent.includes('Priya was born'))`), 'Priya now on the timeline');
+  eq(await ev(`return +$('#tlMiss h3 .n').textContent`), 5, 'one fewer missing');
+  // everyone with a year: no section
+  await ev(`Object.values(S.people).forEach(p => { if (!p.dob || !hasYear(p.dob)) p.dob = '1970'; }); render();`); await sleep(100);
+  ok(await ev(`return !$('#tlMiss')`), 'section gone when nothing is missing');
 });
 
 await test('Person page: their life, oldest first, with their age', async () => {
