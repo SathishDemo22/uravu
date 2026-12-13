@@ -436,12 +436,15 @@ function dateField(attrs, on, label) {
 // switching keeps what was typed: a whole date fills the day, month and year boxes, and they fill it back
 function dfMode(w, mode) {
   const full = w.querySelector('input[type=date]'), d = w.querySelector('.df-d'), m = w.querySelector('.df-m'), y = w.querySelector('.df-y');
-  if (w.dataset.mode === 'full') { const fp = dparts(full.value); if (fp) { d.value = String(fp.d); m.value = String(fp.m); y.value = String(fp.y); } }
+  if (w.dataset.mode === 'full' && !w.dataset.parts) { const fp = dparts(full.value); if (fp) { d.value = String(fp.d); m.value = String(fp.m); y.value = String(fp.y); } }
   else if (d.value && m.value && /^\d{4}$/.test(y.value.trim())) full.value = `${y.value.trim()}-${pad(m.value)}-${pad(d.value)}`;
+  // a whole date that the date box can't hold yet (no year, or no day and month): show the day, month and year boxes, filled in
+  const parts = mode === 'full' && !full.value && !!(d.value || m.value || y.value.trim());
+  if (parts) w.dataset.parts = '1'; else delete w.dataset.parts;
   w.dataset.mode = mode;
-  w.querySelectorAll('.df-row').forEach(r => { r.hidden = r.dataset.m !== mode; });
+  w.querySelectorAll('.df-row').forEach(r => { r.hidden = parts ? r.dataset.m === 'full' : r.dataset.m !== mode; });
   w.querySelectorAll('[data-act="df-mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === mode)));
-  w.querySelector(`.df-row[data-m="${mode}"] :is(input, select)`)?.focus();
+  (parts ? [d, m, y].find(x => !x.value.trim()) : w.querySelector(`.df-row[data-m="${mode}"] :is(input, select)`))?.focus();
 }
 // { on } ('' when left empty) or { err }
 function readDate(w) {
@@ -456,6 +459,15 @@ function readDate(w) {
     if (!d || !m) return { err: 'Choose both the day and the month.' };
     if (d > MONTH_DAYS[m - 1]) return { err: `${MONTHS[m - 1]} has no day ${d}.` };
     return { on: `--${pad(m)}-${pad(d)}` };
+  }
+  if (w.dataset.parts) {   // a whole date typed into the day, month and year boxes
+    const d = +w.querySelector('.df-d').value, m = +w.querySelector('.df-m').value, y = w.querySelector('.df-y').value.trim();
+    if (!d && !m && !y) return { on: '' };
+    if (!d || !m || !y) return { err: 'Fill in the day, month and year, or choose Day & month or Year only.' };
+    if (!/^\d{4}$/.test(y) || +y < 1800 || +y > 2200) return { err: 'Type the year as 4 numbers, like 1985.' };
+    const on = `${y}-${pad(m)}-${pad(d)}`;
+    if (d > MONTH_DAYS[m - 1] || dparts(new Date(Date.UTC(+y, m - 1, d)).toISOString().slice(0, 10))?.d !== d) return { err: `${MONTHS[m - 1]} ${y} has no day ${d}.` };
+    return { on };
   }
   return { on: w.querySelector('input[type=date]').value };
 }
