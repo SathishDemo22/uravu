@@ -432,6 +432,8 @@ const H = {
   'qh-open': () => { const c = cur(); delete c.qf; c.qh = 1; rerender(); $('#qhName')?.focus(); },
   'qh-cancel': () => { delete cur().qh; rerender(); },
   'qh-save': () => qhSave(),
+  // Timeline › Missing from the story: their page, birthday box open, cursor in Year
+  'add-year': id => { push('person', { id, qf: 'dob' }); setTimeout(() => { const y = $('#qfDate .df-y'); if (y) { y.scrollIntoView({ block: 'center' }); y.focus({ preventScroll: true }); } }, 350); },
   'qf-open': id => { const c = cur(); delete c.qh; c.qf = id; rerender(); const t = $('#qfIn'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } },
   'qf-cancel': () => { delete cur().qf; rerender(); },
   'qf-save': () => qfSave(),

@@ -211,9 +211,26 @@ function timeline() {
   for (const f of S.funcs || []) add(f.on, { ic: funcIcon(f), t1: f.title, t2: esc(f.venue || ''), act: 'func', id: f.id });
   return list.sort((a, b) => b.key.localeCompare(a.key));
 }
+// You and your family whose birthday has no year, so they can't be placed on the timeline. Elders first.
+function missingYears() {
+  const fam = [S.people[S.me], ...circlePeople('family')];
+  return fam.filter(p => p && !hasYear(p.dob));
+}
+function missingHTML() {
+  const list = missingYears(); if (!list.length) return '';
+  const row = p => { const dm = hasDay(p.dob) ? fmtDate(p.dob) : '';
+    return `<button class="r" data-act="add-year" data-id="${esc(p.id)}">${avatar(p)}
+      <span class="tx"><span class="t1">${esc(p.id === S.me ? 'You' : p.name)}</span><span class="t2">${p.id === S.me ? '' : termLine(kinOf(p.id)) + ', '}${dm ? `born ${esc(dm)}, year not saved` : 'no birthday saved'}</span></span>
+      <span class="when add">＋ Year</span></button>`; };
+  const first = list.slice(0, 5), rest = list.slice(5);
+  return `<section class="tl-miss" id="tlMiss"><h3>Missing from the story <span class="n">${list.length}</span></h3>
+    <p class="hint-line">Their birthday has no year, so they aren’t on the timeline yet. Even a guess of the year helps.</p>
+    <div class="rows">${first.map(row).join('')}</div>
+    ${rest.length ? `<details><summary>Show ${rest.length} more</summary><div class="rows">${rest.map(row).join('')}</div></details>` : ''}</section>`;
+}
 function timelineHTML() {
   const list = timeline(), ty = today().getFullYear();
-  if (!list.length) return `<p class="empty">Add birthdays with the year, weddings and moments, and your family’s story shows up here, year by year.</p>`;
+  if (!list.length) return `<p class="empty">Add birthdays with the year, weddings and moments, and your family’s story shows up here, year by year.</p>${missingHTML()}`;
   let h = '', year = null;
   for (const x of list) {
     if (x.p.y !== year) {
@@ -222,7 +239,7 @@ function timelineHTML() {
     }
     h += tlRow(x);
   }
-  return h;
+  return h + missingHTML();
 }
 // One person's life, oldest first: born, married, children born, moments, parents and spouse passing, passed away.
 // Each row says how old they were, when both years are known.
