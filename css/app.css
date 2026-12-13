@@ -631,14 +631,9 @@ body.read-only .app{padding-top:34px}
 
 /* date box: full date, day and month, or year only */
 .dfw{display:flex;flex-direction:column;gap:8px}
-.dfw .df-seg{align-self:stretch}
-.dfw .df-seg button{flex:1;padding:0 6px;white-space:nowrap}
-.qlike .dfw .df-seg{background:var(--bg)}
-.qlike .dfw .df-seg button[aria-pressed="true"]{background:var(--soft)}
-.df-row{display:grid;gap:6px}
-.df-row[hidden]{display:none}
-.df-row.md{grid-template-columns:.8fr 1.2fr}
-.dfw input,.dfw select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;width:100%}
-.dfw input:focus,.dfw select:focus{outline:none;border-color:var(--primary)}
+.df-row{display:grid;grid-template-columns:.8fr 1.1fr 1fr;gap:6px}
+.df-hint{margin:0;font-size:.82rem;font-weight:400;color:var(--muted)}
+.dfw .df-row input,.dfw .df-row select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;width:100%}
+.dfw .df-row input:focus,.dfw .df-row select:focus{outline:none;border-color:var(--primary)}
 .qrow + #qdWhen{margin-top:8px}
 .cal.yr b{font-size:.95rem}

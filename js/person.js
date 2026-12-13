@@ -89,7 +89,7 @@ const QF = {
 function fieldRow(id, c, f) {
   const p = S.people[id], [label, type, ph] = QF[f];
   const v = f === 'groups' ? (p.groups || []).join(', ') : p[f] || '';
-  if (c.qf === f && f === 'dob') return `<div class="ab-row ed"><span class="ab-l">${label}</span><div class="qlike" id="qfDate" style="margin-top:6px">${dateField('id="qfIn" class="qin"', v, label)}
+  if (c.qf === f && f === 'dob') return `<div class="ab-row ed"><span class="ab-l">${label}</span><div class="qlike" id="qfDate" style="margin-top:6px">${dateField('id="qfIn"', v, label)}
     <div class="qbtns"><button class="btn-s p" data-act="qf-save">Save</button><button class="btn-s" data-act="qf-cancel">Cancel</button>${v ? `<button class="btn-s danger" data-act="dob-clear" data-id="${esc(id)}">Remove birthday</button>` : ''}</div></div></div>`;
   if (c.qf === f) return `<div class="ab-row ed"><label class="ab-l" for="qfIn">${label}</label><div class="qlike" style="margin-top:6px">
     ${f === 'phone' ? `<div class="qtel">` : ''}<input id="qfIn" class="qin${f === 'callAs' ? ' ta' : ''}" type="${type}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off">${f === 'phone' ? `${contactBtn(true)}</div><div class="ct-help">${contactHelp()}</div>` : ''}
@@ -346,7 +346,7 @@ function pgEdit(c) {
       <p class="subh">Not family</p>
       <div class="relgrid" id="othergrid">${otherChips(relTo, preCircle)}</div>
     </section>
-    <div class="fld" id="pfDob"><span>Birthday <span class="hint">Optional. Only the year, or only the day and month, is fine</span></span>${dateField('name="dob"', '', 'Birthday')}</div>
+    <div class="fld" id="pfDob"><span>Birthday <span class="hint">Optional</span></span>${dateField('name="dob"', '', 'Birthday')}</div>
     <label class="fld">Phone<input type="tel" name="phone" value="" placeholder="For call and WhatsApp" autocomplete="off"></label>
     <div class="fld"><span>Likes</span><div id="likesEdit"></div>
       <div class="chips wrap">${QUICK_CATS.map(cat => `<button type="button" class="chip" data-act="like-add" data-id="${esc(cat)}">${catIcon(cat)} ${esc(cat)}</button>`).join('')}<button type="button" class="chip" data-act="like-add" data-id="">＋ Other</button></div></div>
@@ -827,7 +827,7 @@ function pgEvent(c) {
     <input type="hidden" id="f-type" value="${esc(e.type)}"><input type="hidden" id="f-remind" value="${esc(e.remind)}">
     <label class="fld big">What is it?<input name="title" value="${esc(e.title)}" placeholder="e.g. First called me “Appa”" autocomplete="off"></label>
     <div class="fld"><span>Type</span><div class="chips wrap">${pick('type', 'anniversary', 'Anniversary', e.type)}${pick('type', 'milestone', 'Milestone', e.type)}${pick('type', 'other', 'Other', e.type)}</div></div>
-    <div class="fld" id="efOn"><span>Date <span class="hint">Don’t know it all? Save just the year, or the day and month</span></span>${dateField('name="on"', e.on, 'Date')}</div>
+    <div class="fld" id="efOn"><span>Date</span>${dateField('name="on"', e.on, 'Date')}</div>
     <label class="switch">Remember it every year<input type="checkbox" name="yearly" ${e.yearly ? 'checked' : ''}></label>
     <div class="fld"><span>Remind me</span><div class="chips wrap">${[[0, 'On the day'], [1, '1 day before'], [3, '3 days before'], [7, '1 week before']].map(([v, l]) => pick('remind', v, l, e.remind)).join('')}</div></div>
     <div class="fld"><span>Who is it about?</span><input id="pfilter" placeholder="Search names" autocomplete="off" aria-label="Search names">
