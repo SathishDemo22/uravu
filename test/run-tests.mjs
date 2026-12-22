@@ -519,6 +519,32 @@ await test('Red badges: birthdays today, renewals due, functions coming up', asy
   await shot('08-people');
 });
 
+await test('Home: one Coming up list, one small note, empty groups hidden', async () => {
+  await fresh();
+  await ev(`const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    for (const p of Object.values(S.people)) { p.dob = ''; p.dod = ''; } S.events = [];
+    S.people.arjun.dob = '1990' + day(0).slice(4); Object.values(S.people).find(p => p.name === 'Divya').dob = '1992' + day(3).slice(4);
+    S.funcs[0].on = day(5); S.funcs.length = 1;
+    S.docs = [-9, -2, 1, 20].map((n, i) => ({ id: 'd' + i, type: 'aadhaar', owner: S.me, f: {} }));
+    window.realDues = allDues; allDues = () => S.docs.map((d, i) => ({ d, key: 'to', label: 'Valid till', days: [-9, -2, 1, 20][i] }));
+    save(); render();`);
+  const rows = () => ev(`return [...document.querySelectorAll('#soon .r')].map(r => r.querySelector('.when').textContent)`);
+  eq(await rows(), ['Today', 'Overdue', 'Tomorrow', 'In 3 days'], 'nearest four, overdue renewals share a row, today comes first');
+  ok(await ev(`return $('#soon .r:nth-child(2)').textContent.includes('2 renewals overdue')`), 'overdue renewals are counted');
+  await touch('[data-act="home-more"]');
+  eq((await rows()).slice(4), ['In 5 days', 'In 20 days'], 'Show more opens the rest: function and renewal');
+  await touch('#soon .r[data-act="func"]'); eq((await page()).p, 'func', 'a function row opens it');
+  await backGesture(); eq((await rows()).length, 6, 'the list stays open after Back');
+  await touch('[data-act="home-more"]'); eq((await rows()).length, 4, 'Show less closes it');
+  await touch('#soon .r[data-f="due"]'); let s = await page(); eq([s.p, await ev('return cur().f')], ['docs', 'due'], 'the overdue row opens Due soon');
+  await backGesture();
+  ok(await ev(`return document.querySelectorAll('.hnote').length <= 1`), 'one note at most');
+  await ev(`allDues = realDues; S.docs = []; S.funcs = []; for (const p of Object.values(S.people)) p.dob = '';
+    for (const p of Object.values(S.people)) if (p.id !== S.me && p.circle !== 'family') { p.circle = 'family'; } for (const p of Object.values(S.people)) p.also = []; save(); render();`);
+  ok(await ev(`return !$('#soon') && document.querySelectorAll('.grid').length === 1`), 'nothing coming up and empty groups are left out');
+  ok(await ev(`return !!$('.qa') && document.documentElement.scrollWidth <= innerWidth`), 'buttons stay, nothing runs off the side');
+});
+
 await test('Download: backup file, then restore it', async () => {
   await fresh();
   await click('.me-btn'); eq((await page()).p, 'settings', 'settings');

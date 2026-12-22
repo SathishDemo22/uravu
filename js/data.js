@@ -472,12 +472,13 @@ function bornRow(p) {
     <span class="tx"><span class="t1">Birthday</span><span class="t2">Born in ${y}, day not saved</span></span>
     <span class="when">${n > 0 ? `Turns ${n} this year` : ''}</span></button>`;
 }
-function upCard(x) {
+// A birthday or other date as a row on Home, with its place in the list
+function upRow(x) {
   const ps = x.people.map(id => S.people[id]).filter(Boolean);
   const nm = x.kind === 'birthday' ? (ps[0]?.id === S.me ? 'You' : ps[0]?.name) : ps.map(p => p.name).join(' & ');
   const what = x.kind === 'birthday' ? (x.years > 0 ? `Turns ${x.years} 🎂` : 'Birthday 🎂') : x.kind === 'memorial' ? 'Remembrance day' + (x.years > 0 ? `, ${x.years} year${x.years === 1 ? '' : 's'}` : '') : x.title;
-  return `<button class="up ${isSoon(x) ? 'soon' : ''}" data-act="${x.id ? 'event-edit' : 'person'}" data-id="${esc(x.id || x.people[0])}">
-    <span class="avs">${ps.slice(0, 2).map(p => avatar(p)).join('')}</span>
-    <span class="when">${whenTxt(x.days)}</span><span class="nm">${esc(nm)}</span><span class="what">${esc(what)}</span></button>`;
+  return { days: x.days, html: `<button class="r${isSoon(x) ? ' soon' : ''}" data-act="${x.id ? 'event-edit' : 'person'}" data-id="${esc(x.id || x.people[0])}">
+    <span class="pic">${ps.slice(0, 2).map(p => avatar(p)).join('')}</span>
+    <span class="tx"><span class="t1">${esc(nm)}</span><span class="t2">${esc(what)}</span></span><span class="when">${whenTxt(x.days)}</span></button>` };
 }
 

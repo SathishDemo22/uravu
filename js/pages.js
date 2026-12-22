@@ -448,11 +448,6 @@ function docRow(d, showOwner) {
     <span class="tx"><span class="t1">${esc(docTitle(d))}</span><span class="t2">${showOwner ? esc(ownerName(d)) + ', ' : ''}${esc(sub)}</span></span>
     ${x ? `<span class="badge${soon ? ' hot' : ' calm'}">${x.days < 0 ? 'Overdue' : x.days <= 99 ? x.days + 'd' : fmtDate(x.date).slice(-4)}</span>` : ''}</button>`;
 }
-function dueCard(x) {
-  const soon = isDueSoon(x.d, x);
-  return `<button class="up ${soon ? 'soon' : ''}" data-act="doc" data-id="${esc(x.d.id)}"><span class="avs"><span class="docic lg">${dt(x.d).icon}</span></span>
-    <span class="when">${dueWhen(x.days)}</span><span class="nm">${esc(ownerName(x.d))}</span><span class="what">${esc(dt(x.d).label)}${x.d.f.vehicle ? ' ' + esc(x.d.f.vehicle) : ''}: ${esc(x.label)}</span></button>`;
-}
 function docsCard(id) {
   const mine = (S.docs || []).filter(d => d.owner === id).sort((a, b) => (nextDue(a)?.days ?? 1e9) - (nextDue(b)?.days ?? 1e9));
   return `<section class="card"><h3>Documents</h3>${mine.length ? `<div class="rows">${mine.map(d => docRow(d)).join('')}</div>` : `<p class="muted" style="margin:0">Insurance, licence, Aadhaar and more, with renewal reminders.</p>`}
