@@ -160,7 +160,7 @@ Object.assign(H, {
   'acct-retry': () => retryOpen(),
   'acct-sync': (id, a) => acRun(a, 'acErr', async () => { await syncNow(); rerender(); }),
   'acct-signout': async (id, a) => {
-    const go = async () => { await cloudSignOut(); toast('Signed out.'); };
+    const go = async () => { await undoDone(); await cloudSignOut(); toast('Signed out.'); };
     // signing out erases the copy, so changes that haven't reached the account would go with it
     if (cloud.pending && !a.dataset.armed) await Promise.race([syncNow(), new Promise(r => setTimeout(r, 6000))]).catch(() => {});
     const n = cloud.pending; if (n) arm(a, `${n} change${n === 1 ? '' : 's'} not sent yet will be lost. Tap again to sign out`, go); else await go();

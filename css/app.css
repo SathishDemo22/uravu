@@ -1,7 +1,7 @@
 :root{
   --bg:#FFFFFF; --soft:#F1F3F6; --line:#E3E6EB; --ink:#1F2328; --muted:#5F6670;
   --primary:#1F5BD1; --primary-ink:#FFFFFF; --primary-soft:#E4ECFC;
-  --tamil:#A15F00; --alert:#C5283D; --alert-soft:#FCE8EA;
+  --toast-act:#8AB4F8; --tamil:#A15F00; --alert:#C5283D; --alert-soft:#FCE8EA;
   /* The phone's own font, for English and Tamil. Text sizes, in rem: .75 .8125 .875 1 1.125 1.25 1.375 1.5 2 (the family tree has its own). Weights: 400, 500, 600. */
   --sans:system-ui,-apple-system,Roboto,"Segoe UI","Noto Sans Tamil","Tamil Sangam MN","Nirmala UI",sans-serif;
   color-scheme:light; box-sizing:border-box;
@@ -11,14 +11,14 @@
   :root:not([data-theme="light"]){
     --bg:#121418; --soft:#1E2228; --line:#2C313A; --ink:#E8EAED; --muted:#9AA0A6;
     --primary:#8AB4F8; --primary-ink:#0E1A33; --primary-soft:#1F2D4A;
-    --tamil:#F0B44C; --alert:#F28B95; --alert-soft:#3A1F24; color-scheme:dark;
+    --toast-act:#1F5BD1; --tamil:#F0B44C; --alert:#F28B95; --alert-soft:#3A1F24; color-scheme:dark;
   }
   :root:not([data-theme="light"]) .av{color:color-mix(in srgb,var(--h) 45%,#fff)}
 }
 :root[data-theme="dark"]{
   --bg:#121418; --soft:#1E2228; --line:#2C313A; --ink:#E8EAED; --muted:#9AA0A6;
   --primary:#8AB4F8; --primary-ink:#0E1A33; --primary-soft:#1F2D4A;
-  --tamil:#F0B44C; --alert:#F28B95; --alert-soft:#3A1F24; color-scheme:dark;
+  --toast-act:#1F5BD1; --tamil:#F0B44C; --alert:#F28B95; --alert-soft:#3A1F24; color-scheme:dark;
 }
 :root[data-theme="dark"] .av{color:color-mix(in srgb,var(--h) 45%,#fff)}
 *,*::before,*::after{box-sizing:inherit}
@@ -493,6 +493,11 @@ body.tree-full .tbar{flex-wrap:nowrap}
 body.tree-full .tree-scroll{flex:1;height:auto;margin:0;border:1px solid var(--line);border-radius:16px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:999px;font-weight:600;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
 .toast.show{opacity:1}
+.toast.has-undo{display:flex;align-items:center;gap:8px;width:min(92vw,420px);padding:4px 8px 4px 20px;border-radius:18px;white-space:normal;line-height:1.35}
+.toast.has-undo span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast.has-undo button{flex:none;min-height:44px;padding:0 14px;border-radius:12px;color:var(--toast-act)}
+.toast.has-undo.show{pointer-events:auto}
+.toast:not(.show) button{visibility:hidden}
 
 /* ---------- app shell: bottom tabs, ＋ button, sheets, transitions ---------- */
 :root{--badge:#E5283E;--badge-ink:#FFFFFF;--shadow:0 6px 20px rgba(16,24,40,.18)}

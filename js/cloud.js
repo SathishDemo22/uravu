@@ -386,7 +386,7 @@ const syncNow = () => { clearTimeout(syncTimer); return runSync(); };
 /* ---------- vault files: kept in your account, encrypted; opened into memory when shown ---------- */
 // The device's own photo store (pages.js) is used only to move an old copy; in online mode files go to the account.
 const LOCAL_IDB = { get: IDB.get, all: IDB.all };
-const PHOTO_MEM = new Map();
+const PHOTO_MEM = new Map(), FILES_HELD = new Set();
 const uravuErr = msg => Object.assign(new Error(msg), { uravu: true });
 if (cloudConfigured()) Object.assign(IDB, {
   async get(pid) {
@@ -403,6 +403,10 @@ if (cloudConfigured()) Object.assign(IDB, {
   },
   // offline, the file is removed from the account at the next sync
   async del(pid) { PHOTO_MEM.delete(pid); if (!cloud.user) return; cloud.delFiles.push(pid); copySave(); if (!netDown()) await flushFileDeletes(); },
+  // while Undo is offered: already on the saved list of files to remove, but not removed yet
+  hold(pids) { pids.forEach(p => FILES_HELD.add(p)); cloud.delFiles.push(...pids); copySave(); },
+  unhold(pids) { pids.forEach(p => FILES_HELD.delete(p)); cloud.delFiles = cloud.delFiles.filter(p => !pids.includes(p)); copySave(); },
+  async release(pids) { pids.forEach(p => { FILES_HELD.delete(p); PHOTO_MEM.delete(p); }); if (cloud.user && !netDown()) await flushFileDeletes(); },
   async all() {   // for "Download all my data"
     const out = {};
     for (const pid of new Set((S.docs || []).flatMap(d => d.photos || []))) { try { const v = await IDB.get(pid); if (v) out[pid] = v; } catch (e) {} }
@@ -411,7 +415,7 @@ if (cloudConfigured()) Object.assign(IDB, {
 });
 
 async function flushFileDeletes() {
-  const names = [...cloud.delFiles]; if (!names.length || !cloud.connected) return;
+  const names = cloud.delFiles.filter(p => !FILES_HELD.has(p)); if (!names.length || !cloud.connected) return;
   await cloud.api.removeFiles(names); cloud.delFiles = cloud.delFiles.filter(x => !names.includes(x)); copySave();
 }
 

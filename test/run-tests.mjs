@@ -545,6 +545,54 @@ await test('Home: one Coming up list, one small note, empty groups hidden', asyn
   ok(await ev(`return !!$('.qa') && document.documentElement.scrollWidth <= innerWidth`), 'buttons stay, nothing runs off the side');
 });
 
+await test('Undo: every delete can be taken back, exactly as it was', async () => {
+  await fresh();
+  await ev(`S.people.appa.dob = '1960-12-27'; S.people.appa.photo = 'data:image/png;base64,iVBORw0KGgo='; S.people.appa.likes = [{ cat: 'Food', val: 'Idli' }, { cat: 'Food', val: 'Dosa' }, { cat: 'Tea', val: 'Ginger' }];
+    S.docs = [{ id: 'da', type: 'dl', owner: 'appa', title: '', f: { number: 'A1' }, remind: 30, photos: ['ph1', 'ph2'], terms: [] },
+      { id: 'dv', type: 'vehicle_ins', owner: S.me, title: '', f: { vehicle: 'TN 59' }, remind: 30, photos: [], terms: [{ id: 't1', f: { insurer: 'One' } }, { id: 't2', f: { insurer: 'Two' } }] }];
+    const f = S.funcs[0]; f.guests = [{ id: 'g0', pid: 'amma', invited: true, count: 2 }, { id: 'g1', pid: 'appa', invited: true, count: 1, moi: '501' }, { id: 'g2', pid: '', name: 'Neighbour', count: 1 }];
+    S.given = [{ id: 'gv', pid: 'appa', title: 'Wedding', on: '2020-01-01', amount: '1001' }];
+    S.events.push({ id: 'evA', title: 'Trip', type: 'other', on: '2020-02-02', people: ['appa', 'amma'], remind: 3 }, { id: 'evB', title: 'Appa only', type: 'other', on: '2020-02-03', people: ['appa'], remind: 3 });
+    ensureIds(S); await IDB.put('ph1', 'one'); await IDB.put('ph2', 'two'); S = finishData(fromRows(toRows(S), S)); save(); render();`);
+  // run a delete button's own code (the second tap of "tap again"), check something went, then tap Undo on screen
+  const go = (stack, act, id) => ev(`ui.stack = ${stack}; render(); window.was = stable(S); const b = document.createElement('button'); b.dataset.armed = '1'; H['${act}'](${JSON.stringify(id)}, b);`);
+  const cases = [["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'del-person', 'appa'], ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'dob-clear', 'appa'], ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'photo-clear', 'appa'],
+    ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'qlike-del', '1'], ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'mg-del', 'gv'], ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'mg-clear', await ev('return S.funcs[0].id')],
+    ["[{ p: 'home' }, { p: 'person', id: 'appa' }]", 'rel-rm', await ev(`return S.edges.find(e => e.parent === 'appa').id`)], ["[{ p: 'home' }, { p: 'dates' }, { p: 'event', eid: 'evA' }]", 'del-event', 'evA'],
+    ["[{ p: 'home' }, { p: 'docs' }, { p: 'doc', id: 'da' }]", 'doc-del', 'da'], ["[{ p: 'home' }, { p: 'docs' }, { p: 'doc', id: 'da' }]", 'photo-del', 'ph1'], ["[{ p: 'home' }, { p: 'docs' }, { p: 'doc', id: 'dv' }, { p: 'term', doc: 'dv', term: 't1' }]", 'term-del', 't1'],
+    ["[{ p: 'funcs' }, { p: 'func', id: S.funcs[0].id }]", 'g-rm', 'g1'], ["[{ p: 'funcs' }, { p: 'func', id: S.funcs[0].id }]", 'func-del', await ev('return S.funcs[0].id')]];
+  for (const [stack, act, id] of cases) {
+    await go(stack, act, id);
+    ok(await ev('return stable(S) !== was'), act + ': something was deleted');
+    await sleep(250);
+    if (act === 'del-person') { ok(await ev(`return !S.people.appa && !S.docs.some(d => d.id === 'da')`), 'the person and their document went'); await shot('16-undo'); }
+    ok(await ev(`const r = $('.toast.show [data-act="undo"]').getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('[data-act="undo"]') !== null`), act + ': Undo can be tapped');
+    await touch('.toast [data-act="undo"]');
+    eq(await ev('return S && stable(S) === was && localStorage.getItem(KEY) === JSON.stringify(S)'), true, act + ': everything is back, and saved');
+    eq(await ev(`return [await IDB.get('ph1'), await IDB.get('ph2'), localStorage.getItem('uravu.del')]`), ['one', 'two', null], act + ': files kept');
+  }
+  ok(await ev(`return $('#toast').textContent === 'Undone' && !$('.toast [data-act="undo"]')`), 'says it is undone');
+});
+
+await test('Undo: later edits stay, a new message ends it, and files go once it ends', async () => {
+  await fresh();
+  const del = (act, id) => ev(`const b = document.createElement('button'); b.dataset.armed = '1'; H['${act}']('${id}', b);`);
+  await ev(`S.events.push({ id: 'evA', title: 'Trip', type: 'other', on: '2020-02-02', people: ['appa', 'amma'], remind: 3 }); save();`);
+  await del('del-person', 'appa');
+  await ev(`S.events.find(e => e.id === 'evA').title = 'Ooty trip'; S.people.amma.notes = 'Edited after'; save(); H.undo();`);
+  eq(await ev(`const e = S.events.find(e => e.id === 'evA'); return [!!S.people.appa, e.title, e.people, S.people.amma.notes]`), [true, 'Ooty trip', ['appa', 'amma'], 'Edited after'], 'person back, later edits kept');
+  await ev(`S.docs = ['d1', 'd2'].map((id, i) => ({ id, type: 'dl', owner: S.me, title: '', f: {}, remind: 30, photos: ['p' + i], terms: [] })); await IDB.put('p0', 'a'); await IDB.put('p1', 'b'); save(); ui.stack = [{ p: 'home' }]; render();`);
+  await del('doc-del', 'd1');
+  eq(await ev(`return await IDB.get('p0')`), 'a', 'file waits while Undo is offered');
+  await ev(`toast('Something else');`); await sleep(300);
+  eq(await ev(`H.undo(); return [S.docs.length, await IDB.get('p0') ?? null, localStorage.getItem('uravu.del')]`), [1, null, null], 'a new message ends Undo and the file goes');
+  await del('doc-del', 'd2'); await go(BASE); await sleep(400);
+  eq(await ev(`return [S.docs.length, await IDB.get('p1') ?? null, localStorage.getItem('uravu.del')]`), [0, null, null], 'closing the app: the file is cleaned up at the next open');
+  await ev(`S.events.push({ id: 'evT', title: 'T', type: 'other', on: '2020-02-02', people: ['amma'], remind: 3 }); save();`);
+  await del('del-event', 'evT'); await sleep(7000); ok(await ev(`return !!$('.toast.show [data-act="undo"]')`), 'still offered after 7 seconds');
+  await sleep(1500); ok(await ev(`return !$('.toast.show') && !undoState`), 'gone after 8 seconds');
+});
+
 await test('Download: backup file, then restore it', async () => {
   await fresh();
   await click('.me-btn'); eq((await page()).p, 'settings', 'settings');
@@ -1240,6 +1288,24 @@ await test('Vault: documents and files are encrypted before they’re saved; pho
   // deleting the photo removes the file
   await A.ev(`S.docs[0].photos = []; await IDB.del('vph1'); save();`); await A.sync();
   ok(!fake.files.has(UID + '/vph1'), 'file removed from the account');
+}));
+
+await test('Undo a deleted document: back on both phones, with its file', cloudOk(async () => {
+  await A.ev(`await IDB.put('uph1', 'data:image/png;base64,AAAA'); S.docs.push({ id: 'du', type: 'dl', owner: S.me, title: '', f: { number: 'UNDO1' }, remind: 60, photos: ['uph1'], terms: [] }); save();`); await A.sync();
+  await B.waitFor(`return S.docs.some(d => d.id === 'du')`, 8000);
+  const del = () => A.ev(`const b = document.createElement('button'); b.dataset.armed = '1'; H['doc-del']('du', b);`);
+  await del(); await A.sync(); await B.waitFor(`return !S.docs.some(d => d.id === 'du')`, 6000);
+  ok(fake.files.has(UID + '/uph1'), 'the file waits while Undo is offered');
+  await A.ev('H.undo()'); await A.sync(); await B.waitFor(`return S.docs.some(d => d.id === 'du')`, 8000);
+  eq(await B.ev(`return [S.docs.find(d => d.id === 'du').f.number, await IDB.get('uph1')]`), ['UNDO1', 'data:image/png;base64,AAAA'], 'phone 2 has it again');
+  await del(); await A.ev(`toast('Next message')`); await A.sync();
+  ok(!fake.files.has(UID + '/uph1'), 'without Undo the file is removed from the account');
+  await B.sync();
+  // offline: the undo is kept and sent later
+  await A.ev(`S.people.un1 = blankPerson('un1', { name: 'Offline undo' }); save();`); await A.sync();
+  await block(A, true); await A.ev(`const b = document.createElement('button'); b.dataset.armed = '1'; H['del-person']('un1', b); await sleepMs(700); H.undo();`.replace('sleepMs(700)', 'new Promise(r => setTimeout(r, 700))'));
+  await block(A, false); await A.sync(); eq(live('people').some(r => r.id === 'un1'), true, 'still in the account');
+  await A.ev('delete S.people.un1; save();'); await A.sync(); await B.sync();
 }));
 
 await test('Vault: the copy on the device holds documents only encrypted, and opens them again', cloudOk(async () => {
