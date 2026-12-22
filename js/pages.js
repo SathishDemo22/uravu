@@ -387,7 +387,7 @@ const IDB = (() => {
     all: async () => { const db = await open(); return new Promise((res, rej) => { const out = {}, t = db.transaction('photos'), c = t.objectStore('photos').openCursor(); c.onsuccess = () => { const k = c.result; if (k) { out[k.key] = k.value; k.continue(); } }; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); },
   };
 })();
-function hydratePhotos() { document.querySelectorAll('img[data-photo]:not([src])').forEach(img => { IDB.get(img.dataset.photo).then(v => { if (v) img.src = v; else img.alt = 'Photo not on this device'; }).catch(() => { img.alt = 'Photo not available'; }); }); }
+function hydratePhotos() { document.querySelectorAll('img[data-photo]:not([src])').forEach(img => { IDB.get(img.dataset.photo).then(v => { if (v) img.src = v; else img.alt = 'Photo not on this device'; }).catch(() => { img.alt = navigator.onLine ? 'Photo not available' : 'Needs internet to open'; }); }); }
 function readDocPhoto(file) {
   if (!file) return;
   const docId = cur().id, isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
@@ -399,7 +399,7 @@ function readDocPhoto(file) {
       await IDB.put(pid, data);
       const d = S.docs.find(x => x.id === docId); d.photos = [...(d.photos || []), pid];
       d.fileMeta = Object.assign({}, d.fileMeta, { [pid]: meta });
-      save(); if (cur().id === docId) rerender(); toast(meta.kind === 'pdf' ? 'PDF saved on this device' : 'Photo saved on this device');
+      save(); if (cur().id === docId) rerender(); toast((meta.kind === 'pdf' ? 'PDF saved' : 'Photo saved') + (cloud.user ? '' : ' on this device'));
     } catch (e) { toast(e && e.uravu ? e.message : 'Files can’t be saved in this browser.'); }
   };
   r.onload = () => {

@@ -627,7 +627,7 @@ body.has-tabs:not(.has-fab) .toast{bottom:calc(96px + env(safe-area-inset-bottom
 .gate-msg{text-align:center;margin-top:24px}
 .gate-msg p{margin:4px 0}
 .ro-bar{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(6px + env(safe-area-inset-top,0px)) 16px 6px;background:#E37400;color:#fff;font-size:.86rem;font-weight:600;text-align:center}
-body.read-only .app{padding-top:34px}
+body.is-offline .app{padding-top:34px}
 
 /* date box: full date, day and month, or year only */
 .dfw{display:flex;flex-direction:column;gap:8px}

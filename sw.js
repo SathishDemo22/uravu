@@ -1,6 +1,6 @@
-/* Uravu service worker: lets the app open with no internet.
-   Change VERSION whenever you publish, so phones pick up the new files. */
-const VERSION = 'uravu-2026-12-13-5';
+/* Uravu service worker: the app opens from files saved on the phone, so a weak signal never holds it up.
+   You MUST change VERSION whenever you publish: phones keep the saved files until they see a new VERSION. */
+const VERSION = 'uravu-2026-12-22-2';
 const SHELL = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css', './config.js', './vendor/supabase.js',
   './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/remind.js', './js/main.js',
@@ -8,9 +8,11 @@ const SHELL = [
 ];
 const FONT_CACHE = 'uravu-fonts';
 
+// A new version waits until the open app is closed (or asks for it, see js/main.js), so a page never runs a mix of old and new files
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));
 });
+self.addEventListener('message', e => { if (e.data === 'take-over') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -18,7 +20,9 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Try the network first (to get updates), fall back to the saved copy offline
+// Saved files first; the network only when one is missing. On localhost the network comes first, so edits show at once.
+const DEV = self.location.hostname === 'localhost';
+const shellFile = (req, key) => DEV ? networkFirst(req, key) : caches.open(VERSION).then(c => c.match(key, { ignoreSearch: true })).then(hit => hit || networkFirst(req, key));
 const networkFirst = (req, key) => fetch(req).then(res => {
   if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
   return res;
@@ -31,7 +35,7 @@ self.addEventListener('fetch', e => {
 
   // The page itself
   if (req.mode === 'navigate') {
-    e.respondWith(networkFirst(req, './index.html').then(r => r || caches.match('./')));
+    e.respondWith(/\/privacy(\.html)?$/.test(url.pathname) ? shellFile(req, './privacy.html') : shellFile(req, './index.html').then(r => r || caches.match('./')));
     return;
   }
 
@@ -48,7 +52,7 @@ self.addEventListener('fetch', e => {
 
   // The app's code and styles: same as the page, so a new page never runs with old code
   if (req.destination === 'script' || req.destination === 'style') {
-    e.respondWith(networkFirst(req, req));
+    e.respondWith(shellFile(req, req));
     return;
   }
 

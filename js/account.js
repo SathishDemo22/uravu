@@ -1,5 +1,5 @@
 /* Uravu – account: sign-in screen, account page, document vault PIN, an old copy on this device, delete account */
-/* ---------- the screen before the app (online only): connecting, sign in, loading, offline ---------- */
+/* ---------- the screen before the app: connecting, sign in, loading, offline ---------- */
 // Returns true when it drew the screen, so render() stops there
 function cloudGate() {
   if (!cloudConfigured() || cloud.phase === 'ready') { document.body.classList.remove('gated'); return false; }
@@ -14,7 +14,7 @@ function pgGate(c) {
   const head = `<div class="gate-head"><img src="icons/icon.svg" alt="" width="64" height="64"><h1>Uravu <span class="ta">உறவு</span></h1><p class="muted">Family and friends, in Tamil and English</p></div>`;
   const p = cloud.phase;
   if (p === 'signin') return head + acctSignIn(c);
-  if (p === 'offline') return head + `<div class="gate-msg"><p><b>You’re offline.</b></p><p class="muted">Connect to the internet to open your family. Uravu keeps your data in your account, not on this device.</p>
+  if (p === 'offline') return head + `<div class="gate-msg"><p><b>${navigator.onLine ? 'Can’t reach your account.' : 'You’re offline.'}</b></p><p class="muted">${navigator.onLine ? 'The connection is too slow or the server isn’t answering. Try again in a moment.' : 'Connect to the internet to open your family. It’s needed the first time you open Uravu on this device.'}</p>
     <button class="btn-p" data-act="acct-retry" style="margin-top:14px">Try again</button></div>`;
   if (p === 'error') return head + `<div class="gate-msg"><p><b>Couldn’t open your account.</b></p><p class="muted">${esc(cloud.err || 'Something went wrong.')}</p>
     <button class="btn-p" data-act="acct-retry" style="margin-top:14px">Try again</button><button class="plain-btn" data-act="acct-signout">Sign out</button></div>`;
@@ -90,7 +90,7 @@ function acctSignedIn(c) {
       <p class="muted" style="margin:0">Download everything as one file. You can restore it later from Settings. The file isn’t encrypted, so keep it somewhere safe.</p>
       <div class="qbtns"><button class="btn-s" data-act="backup">⬇ Download all my data</button></div>${privacyLink()}</section>
     <button class="plain-btn" data-act="acct-signout">Sign out</button>
-    <p class="hint-line" style="margin-top:8px;font-size:.84rem">Nothing about your family is kept on this device. Signing out also forgets the vault PIN here.</p>
+    <p class="hint-line" style="margin-top:8px;font-size:.84rem">This device keeps a copy of your family so Uravu opens quickly and works offline. Document details in it stay locked. Signing out erases the copy and forgets the vault PIN here.</p>
     ${del}`;
 }
 
@@ -157,9 +157,14 @@ Object.assign(H, {
   'acct-code-cancel': () => { delete cur().codeSent; delete cur().err; rerender(); },
   'acct-verify': (id, a) => acRun(a, 'acErr', async c => { const t = acVal('acCode').replace(/\s/g, ''); if (!/^\d{6,10}$/.test(t)) throw say('Enter the code from the email.'); await cloud.api.verifyCode(c.codeSent, t); delete c.codeSent; }),
   'acct-google': (id, a) => acRun(a, 'acErr', async () => { await cloud.api.signInGoogle(); }),
-  'acct-retry': () => { if (cloud.user) loadAccount(); else cloudInit(); },
+  'acct-retry': () => retryOpen(),
   'acct-sync': (id, a) => acRun(a, 'acErr', async () => { await syncNow(); rerender(); }),
-  'acct-signout': async () => { await cloudSignOut(); toast('Signed out.'); },
+  'acct-signout': async (id, a) => {
+    const go = async () => { await cloudSignOut(); toast('Signed out.'); };
+    // signing out erases the copy, so changes that haven't reached the account would go with it
+    if (cloud.pending && !a.dataset.armed) await Promise.race([syncNow(), new Promise(r => setTimeout(r, 6000))]).catch(() => {});
+    const n = cloud.pending; if (n) arm(a, `${n} change${n === 1 ? '' : 's'} not sent yet will be lost. Tap again to sign out`, go); else await go();
+  },
   'acct-vault-create': (id, a) => acRun(a, 'acVErr', async c => {
     const p1 = $('#acPin').value, p2 = $('#acPin2').value;
     if (p1.length < 6) throw say('The PIN needs at least 6 digits or characters.');
@@ -182,7 +187,7 @@ Object.assign(H, {
     if (p1.length < 6) throw say('The new PIN needs at least 6 digits or characters.');
     if (p1 !== p2) throw say('The two new PINs don’t match.');
     if (p1 === p0) throw say('The new PIN is the same as the current one.');
-    if (readOnly() || !navigator.onLine) throw say('You’re offline. Change the PIN when you’re back online.');
+    if (netDown()) throw say('You’re offline. Change the PIN when you’re back online.');
     try { await vaultChange(p0, p1); }
     catch (e) {
       if (e.message === 'wrong pin') throw say('The current PIN is wrong.');
@@ -200,7 +205,7 @@ Object.assign(H, {
     await cloudDeleteAccount(); toast('Your account and all its data were deleted.');
   }),
   'old-add': (id, a) => acRun(a, 'acErr', async c => {
-    if (readOnly()) throw say('You’re offline. Try again when you’re back online.');
+    if (netDown()) throw say('You’re offline. Try again when you’re back online.');
     await oldCopyAdd(); c.err = ''; rerender(); toast('Added to your account');
   }),
   'old-download': () => oldCopyDownload(),

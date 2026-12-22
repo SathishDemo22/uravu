@@ -983,7 +983,7 @@ await test('Online only: the app opens to sign-in, with nothing usable before si
   ok(await A.ev(`return !$('#tabbar').hidden`), 'app open');
 });
 
-await test('Every change goes straight to the account; nothing about the family is kept on the device', cloudOk(async () => {
+await test('Every change goes to the account, and to the copy on this device', cloudOk(async () => {
   await A.ev(`S.people.p1 = blankPerson('p1', { name: 'Kumar', gender: 'm', likes: [{ cat: 'Food', val: 'Dosa' }] });
     S.edges.push({ id: uid(), type: 'parent', child: S.me, parent: 'p1' });
     S.events.push({ id: 'e1', title: 'Kumar’s retirement', type: 'milestone', on: '2020-05-01', yearly: true, people: ['p1'], remind: 3, note: '' });
@@ -994,7 +994,8 @@ await test('Every change goes straight to the account; nothing about the family 
   eq([live('people').length, live('likes').length, live('links').length, live('events').length, live('functions').length, live('guests').length, live('gifts').length],
     [2, 1, 1, 1, 1, 1, 1], 'rows saved (people, likes, links, events, functions, guests, gifts)');
   ok(live('people').every(r => r.owner_id === UID && r.updated_at && r.deleted === false), 'rows carry owner, time and soft-delete flag');
-  eq(await deviceHolds(A), { ls: [], photoDb: false, sync: [] }, 'nothing stored in the browser');
+  { const h = await deviceHolds(A); ok(h.sync.some(k => k.startsWith('copy|') && k.endsWith('people|p1')), 'Kumar is in the copy');
+    h.sync = h.sync.filter(k => !k.startsWith('copy')); eq(h, { ls: [], photoDb: false, sync: [] }, 'only the copy is on the device'); }
 }));
 
 await test('Morning reminders: switch on, pick the hour, test, switch off (push service stubbed)', cloudOk(async () => {
@@ -1042,6 +1043,24 @@ await test('Morning reminders: switch on, pick the hour, test, switch off (push 
   await A.ev(`rmdDues = window.__dues; clearTimeout(rmdTimer); CLOUD_CFG.vapidPublicKey = ''; rmd.loaded = false; rmd.prefs = null; ui.stack = [{ p: 'home' }]; render();`);
 }));
 
+await test('Opening the account asks for every table at once, not one after another', cloudOk(async () => {
+  const r = await A.ev(`const real = cloud.api.pull; let now = 0, most = 0, n = 0;
+    cloud.api.pull = async (t, since) => { n++; most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 40)); try { return await real(t, since); } finally { now--; } };
+    const before = Object.keys(S.people).length;
+    try { await loadAccount(); } finally { cloud.api.pull = real; }
+    return { most, n, all: CLOUD_TABLES.length, same: Object.keys(S.people).length === before, phase: cloud.phase };`);
+  eq([r.most, r.phase, r.same], [r.all, 'ready', true], 'all tables together, same family');
+}));
+
+await test('A connection that never answers gives up, but saving is never cut off', async () => {
+  const r = await ev(`const rf = window.fetch, rt = window.setTimeout; let postSignal = 'unset';
+    window.setTimeout = (fn, ms, ...a) => rt(fn, ms === 15000 ? 30 : ms, ...a);
+    window.fetch = (u, o) => { if (o.method === 'POST') { postSignal = o.signal; return Promise.resolve('sent'); } return new Promise((res, rej) => o.signal.addEventListener('abort', () => rej(new Error('aborted')))); };
+    try { let msg = ''; await cloudFetch('x').catch(e => { msg = e.message; }); return { msg, net: isNetErr(new Error(msg)), post: await cloudFetch('x', { method: 'POST' }), cut: !!postSignal }; }
+    finally { window.fetch = rf; window.setTimeout = rt; }`);
+  eq(r, { msg: 'network timed out', net: true, post: 'sent', cut: false }, 'reading gives up, saving does not');
+});
+
 await test('Second phone signs in, sees the same family, and changes appear live both ways', cloudOk(async () => {
   B = await newDevice(fakeApiScript(FAKE_URL), 'phone 2');
   await B.go(BASE);
@@ -1061,17 +1080,18 @@ await test('Second phone signs in, sees the same family, and changes appear live
   await B.waitFor(`return S.people.live1 && S.people.live1.phone === '9000000002' && S.funcs[0].guests[0].rsvp === 'maybe'`, 8000);
 }));
 
-await test('Offline: you can look but not change; back online it works again', cloudOk(async () => {
+await test('Offline: look and change; it is sent when back online', cloudOk(async () => {
   await A.offline(true);
-  await A.waitFor(`return document.body.classList.contains('read-only') && !$('#roBar').hidden`);
+  await A.waitFor(`return document.body.classList.contains('is-offline') && !$('#roBar').hidden`);
   await A.ev(`ui.stack = [{ p: 'people' }]; render();`);
   ok(await A.ev(`return document.querySelector('#app').textContent.includes('Kumar')`), 'still shows the family');
   await A.ev(`S.people.p1.notes = 'Written offline'; save();`); await sleep(100);
-  eq(await A.ev('return S.people.p1.notes'), '', 'the change was undone');
-  ok((await A.ev(`return $('#toast').textContent`)).includes('offline'), 'says why');
-  await A.shot('23-offline-read-only');
+  eq(await A.ev('return S.people.p1.notes'), 'Written offline', 'the change stays');
+  ok(/1 change is kept on this device/.test(await A.ev('return cloudStatusText()')), 'says it is waiting');
+  await A.shot('23-offline');
   await A.offline(false);
-  await A.waitFor(`return cloud.status === 'synced' && !document.body.classList.contains('read-only')`, 10000);
+  await A.waitFor(`return cloud.status === 'synced' && !document.body.classList.contains('is-offline')`, 10000);
+  await B.waitFor(`return S.people.p1.notes === 'Written offline'`, 8000);
   await A.ev(`S.people.p1.notes = 'Written online'; save();`);
   await B.waitFor(`return S.people.p1.notes === 'Written online'`, 8000);
   // opening with no internet: an offline screen, then the family once back online
@@ -1079,6 +1099,49 @@ await test('Offline: you can look but not change; back online it works again', c
   await B.waitFor(`return cloud.phase === 'offline' && document.querySelector('#app').textContent.includes('You’re offline')`);
   await B.offline(false);
   await B.waitFor(`return cloud.phase === 'ready' && !!S.people.p1`, 10000);
+}));
+
+const block = (d, on) => d.c('Network.setBlockedURLs', { urls: on ? ['*127.0.0.1:' + FAKE_PORT + '*'] : [] });   // the app's files load, the account can't be reached
+const rawCopy = d => d.ev(`const db = await SDB.open(); return new Promise(res => { const r = db.transaction('kv').objectStore('kv').getAll(); r.onsuccess = () => res(JSON.stringify(r.result)); })`);
+
+await test('Opens from the copy when the account can’t be reached; changes survive closing the app', cloudOk(async () => {
+  const before = await A.ev('return stable([...toRows(S)].sort())');
+  await A.ev('await copySave()');
+  await block(A, true); await A.go(BASE);
+  await A.waitFor(`return cloud.phase === 'ready' && cloud.status === 'offline'`);
+  eq(await A.ev('return stable([...toRows(S)].sort())'), before, 'exactly the same family');
+  eq(await A.ev('return cloud.pending'), 0, 'opening is not an edit');
+  await A.ev(`S.people.p1.notes = 'Then the app was closed'; S.people.off1 = blankPerson('off1', { name: 'Offline Mani', circle: 'friend' }); delete S.people.p1.nickname; save();`); await sleep(150);
+  await A.go(BASE);
+  await A.waitFor(`return cloud.phase === 'ready' && !!S.people.off1`);
+  eq(await A.ev('return [S.people.p1.notes, cloud.pending]'), ['Then the app was closed', 2], 'both changes kept, waiting to be sent');
+  ok(!live('people').some(r => r.id === 'off1'), 'not in the account yet');
+  await block(A, false); await A.sync();
+  await B.waitFor(`return S.people.off1 && S.people.p1.notes === 'Then the app was closed'`, 8000);
+  await A.waitFor('return cloud.live', 8000);   // live updates start again by themselves
+  await A.ev('delete S.people.off1; save();'); await B.waitFor('return !S.people.off1', 8000);
+}));
+
+await test('An old offline edit does not beat a newer one from another phone', cloudOk(async () => {
+  await block(A, true); await A.ev(`S.people.p1.metHow = 'Older, offline'; S.people.p1.notes = 'x'; save();`); await sleep(1200);
+  await B.ev(`S.people.p1.metHow = 'Newer, online'; save();`); await B.sync();
+  await A.go(BASE); eq(await A.ev('return S.people.p1.metHow'), 'Older, offline', 'phone 1 has its own until it connects');
+  await block(A, false); await A.sync(); await A.sync(); await B.sync();
+  eq([await A.ev('return S.people.p1.metHow'), await B.ev('return S.people.p1.metHow')], ['Newer, online', 'Newer, online'], 'newest wins on both');
+}));
+
+await test('An edit made while saving hangs is safe on the device', cloudOk(async () => {
+  await A.ev(`cloud.api.push = () => new Promise(() => {}); S.people.p1.notes = 'First'; save(); await new Promise(r => setTimeout(r, 900)); S.people.p1.notes = 'Second, while hanging'; save();`); await sleep(200);
+  await A.go(BASE); eq(await A.ev('return S.people.p1.notes'), 'Second, while hanging', 'kept');
+  await B.waitFor(`return S.people.p1.notes === 'Second, while hanging'`, 8000);
+}));
+
+await test('Signing out with unsent changes asks first', cloudOk(async () => {
+  await block(A, true); await A.ev(`S.people.p1.notes = 'Not sent'; save(); ui.stack = [{ p: 'home' }, { p: 'settings' }, { p: 'account' }]; render();`);
+  await A.click('[data-act="acct-signout"]');
+  await A.waitFor(`return /not sent yet will be lost/.test($('[data-act="acct-signout"]').textContent)`, 9000);
+  eq(await A.ev('return cloud.phase'), 'ready', 'still signed in');
+  await block(A, false); await A.sync(); await A.waitFor('return cloud.pending === 0');
 }));
 
 await test('Same person edited on both phones: the newest edit wins', cloudOk(async () => {
@@ -1153,6 +1216,22 @@ await test('Vault: documents and files are encrypted before they’re saved; pho
   ok(!fake.files.has(UID + '/vph1'), 'file removed from the account');
 }));
 
+await test('Vault: the copy on the device holds documents only encrypted, and opens them again', cloudOk(async () => {
+  await A.ev(`S.docs.push({ id: 'dz', type: 'dl', owner: S.me, title: '', f: { number: 'SECRETNO777' }, remind: 60, photos: [], terms: [] }); save(); await copySave();`);
+  const raw = await rawCopy(A); ok(raw.includes('Kumar') && raw.includes('v1:'), 'copy has people and encrypted documents');
+  ok(!raw.includes('SECRETNO777'), 'no readable document number on the device');
+  await block(A, true); await A.go(BASE); await A.waitFor(`return cloud.phase === 'ready'`);
+  eq(await A.ev(`return S.docs.find(d => d.id === 'dz').f.number`), 'SECRETNO777', 'opens offline on the unlocked device');
+  // vault locked with an unsent change: the change survives until the PIN is entered
+  await A.ev(`S.docs.find(d => d.id === 'dz').f.number = 'SECRETNO888'; save(); await copySave(); await vaultForget();`);
+  await A.go(BASE); await A.waitFor(`return cloud.phase === 'ready'`);
+  ok(await A.ev(`return !S.docs.some(d => d.id === 'dz') && cloud.lockedN > 0`), 'locked without the key');
+  await block(A, false); await A.sync(); await A.ev(`await vaultUnlock('${PIN}'); await syncNow();`);
+  eq(await A.ev(`return S.docs.find(d => d.id === 'dz').f.number`), 'SECRETNO888', 'the unsent change is back');
+  await A.sync(); await B.sync(); eq(await B.ev(`return S.docs.find(d => d.id === 'dz').f.number`), 'SECRETNO888', 'and reached the account');
+  await A.ev(`S.docs = S.docs.filter(d => d.id !== 'dz'); save();`); await A.sync(); await B.sync();
+}));
+
 await test('Vault: change the PIN; documents stay readable, the old PIN stops working', cloudOk(async () => {
   const PIN2 = '13579246', vaultRow = () => fake.rows.get(`${UID}|settings|vault`).data;
   await A.ev(`await IDB.put('vph2', 'data:text/plain;base64,aGk='); S.docs[0].photos = ['vph2']; save();`); await A.sync();
@@ -1202,7 +1281,7 @@ await test('An old copy saved on a device is checked, added to the account, then
   await A.waitFor('return !!S.people.old1', 8000);
   await C.ev(`const b = $('[data-act="old-remove"]'); b.click(); b.click();`);
   await C.waitFor(`return !cloud.old && cur().p !== 'oldcopy'`, 5000);
-  eq(await deviceHolds(C), { ls: [], photoDb: false, sync: [] }, 'nothing left on the device');
+  { const h = await deviceHolds(C); h.sync = h.sync.filter(k => !k.startsWith('copy')); eq(h, { ls: [], photoDb: false, sync: [] }, 'nothing of the old copy left on the device'); }
   try { await send('Target.disposeBrowserContext', { browserContextId: C.ctx }); } catch (e) {}
 }));
 
@@ -1246,6 +1325,22 @@ await test('Real Supabase client: server out of reach, sign-in says why', async 
   try { await send('Target.disposeBrowserContext', { browserContextId: C.ctx }); } catch (e) {}
 });
 
+await test('Real Supabase client: an expired sign-in with no server still opens the copy', async () => {
+  const C = await newDevice('', 'phone 5', /Failed to fetch/, true);
+  await C.c('Fetch.enable', { patterns: [{ urlPattern: '*/config.js*' }] });
+  listeners.push(m => { if (m.method === 'Fetch.requestPaused' && m.sessionId === C.sid) C.c('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }], body: Buffer.from(`window.URAVU_CONFIG = { supabaseUrl: 'http://127.0.0.1:9', supabaseAnonKey: 'k' };`).toString('base64') }); });
+  await C.go(BASE); await C.waitFor(`return cloud.phase === 'signin'`);
+  await C.ev(`const user = { id: 'u5', email: 'x@example.com', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+    cloud.user = { uid: 'u5', email: user.email }; S = cloudEmpty(); S.people.k = blankPerson('k', { name: 'Kept Kumar', circle: 'friend' });
+    syncState = newState(); syncState.setup = true; await detect(); await copySave();
+    localStorage.setItem('uravu.auth', JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 1700000000, user }));`);
+  await C.go(BASE);
+  ok(await C.ev(`return cloud.phase === 'ready' && !!S.people.k && document.querySelector('#app').textContent.includes('Kept Kumar')`), 'open at once');
+  await C.waitFor(`return cloud.status === 'offline'`, 45000);
+  ok(await C.ev(`return cloud.phase === 'ready' && !!S.people.k`), 'still open after the server could not be reached');
+  try { await send('Target.disposeBrowserContext', { browserContextId: C.ctx }); } catch (e) {}
+});
+
 for (const d of [A, B]) if (d) { try { await send('Target.disposeBrowserContext', { browserContextId: d.ctx }); } catch (e) {} }
 fake.close();
 
@@ -1273,6 +1368,17 @@ await test('Works offline after the first visit', async () => {
   ok(await ev(`return $('#app').textContent.trim().length > 0`), 'something is shown');
   await shot('11-offline');
   await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+});
+
+await test('Published app: opens from saved files; the privacy page never replaces the app', async () => {
+  const LIVE = `http://127.0.0.1:${PORT}/`;   // anything but localhost behaves like the published app
+  await go(LIVE); await ev('await navigator.serviceWorker.ready'); await sleep(500); await go(LIVE);
+  ok(await ev('return !!navigator.serviceWorker.controller'), 'controlled');
+  await go(LIVE + 'privacy.html'); ok(await ev('return document.body.textContent.includes("Privacy")'), 'privacy page opens');
+  await go(LIVE); ok(await ev(`return !!document.querySelector('#tabbar')`), 'the app opens after it');
+  const got = await ev(`const n = (await caches.keys()).find(k => /^uravu-2/.test(k)), c = await caches.open(n); await c.put('./js/core.js', new Response('window.__saved = 1', { headers: { 'Content-Type': 'text/javascript' } }));
+    return new Promise(res => { const s = document.createElement('script'); s.src = 'js/core.js'; s.onload = s.onerror = () => res(window.__saved); document.head.append(s); });`);
+  eq(got, 1, 'the saved file is used without asking the network');
 });
 
 /* ---------- done ---------- */
