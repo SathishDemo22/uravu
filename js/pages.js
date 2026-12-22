@@ -153,7 +153,7 @@ function missCard(f, c) {
   if (!ms.length) return `<p class="hint-line" style="margin:14px 0 0">✓ No close family or group members are missing from this list.</p>`;
   const show = c.missAll ? ms : ms.slice(0, 4);
   return `<section class="card"><h3>Did you miss anyone? (${ms.length})</h3>
-    <p class="muted" style="margin:-4px 0 6px;font-size:.86rem">Found from your family tree and groups. A guest\u2019s husband, wife and children are counted with them.</p>
+    <p class="muted" style="margin:-4px 0 6px;font-size:.875rem">Found from your family tree and groups. A guest\u2019s husband, wife and children are counted with them.</p>
     ${show.map(m => `<div class="gline" style="padding:4px 0"><button class="gmain" data-act="person" data-id="${esc(m.p.id)}">${avatar(m.p)}<span class="tx"><span class="t1">${esc(m.p.name)} ${termSmall(kinOf(m.p.id))}</span><span class="t2">${esc(m.why)}</span></span></button>
       <button class="btn-s" style="flex:none;padding:0 14px" data-act="miss-add" data-id="${esc(m.p.id)}">＋ Add</button><button class="icon-btn" style="width:36px;height:36px;color:var(--muted)" data-act="miss-skip" data-id="${esc(m.p.id)}" aria-label="Don\u2019t suggest ${esc(m.p.name)}" title="Not inviting">${ICON.x}</button></div>`).join('')}
     <div class="qbtns" style="margin-top:8px">${ms.length > 1 ? `<button class="btn-s p" data-act="miss-all">Add all ${ms.length}</button>` : ''}${ms.length > show.length ? `<button class="btn-s" data-act="miss-more">Show all ${ms.length}</button>` : ''}</div></section>`;
@@ -175,7 +175,7 @@ function funcsCard(id, c) {
   const gotForm = fl.length ? `<div class="qlike">
       <div class="qrow" style="grid-template-columns:1fr"><select id="mgFunc" aria-label="Your function">${fl.map(f => `<option value="${esc(f.id)}">${esc(f.title + (f.on ? ', ' + fmtDate(f.on) : '') + ((f.guests || []).some(g => g.pid === id) ? '' : ' (not on the guest list yet)'))}</option>`).join('')}</select></div>
       <div class="qrow" style="grid-template-columns:1fr;margin-top:6px"><input id="mgAmt" inputmode="numeric" placeholder="Moi they gave ₹ (leave empty if none yet)" aria-label="Moi they gave in rupees" autocomplete="off"></div>
-      <p class="hint-line" style="margin:8px 0 0;font-size:.84rem">If ${esc(nm)} isn\u2019t on that guest list, they\u2019ll be added to it.</p>
+      <p class="hint-line" style="margin:8px 0 0;font-size:.8125rem">If ${esc(nm)} isn\u2019t on that guest list, they\u2019ll be added to it.</p>
       <div class="qbtns"><button class="btn-s p" data-act="mg-got-save">Save</button><button class="btn-s" data-act="mg-cancel">Cancel</button></div></div>`
     : `<div class="qlike"><p class="muted" style="margin:0">You haven\u2019t planned a function yet.</p><div class="qbtns"><button class="btn-s p" data-act="func-new">＋ Plan a function</button><button class="btn-s" data-act="mg-cancel">Cancel</button></div></div>`;
   const form = c && c.mg === 'got' ? gotForm : c && c.mg ? `<div class="qlike">
@@ -184,7 +184,7 @@ function funcsCard(id, c) {
       <div class="qbtns"><button class="btn-s p" data-act="mg-save">Save</button><button class="btn-s" data-act="mg-cancel">Cancel</button></div></div>`
     : `<button class="link-btn" style="display:block" data-act="mg-open" data-id="got">＋ Add to my function, or moi they gave</button><button class="link-btn" style="display:block" data-act="mg-open" data-id="gave">＋ Moi I gave at their function</button>`;
   return `<section class="card"><h3>Functions &amp; moi</h3>
-    ${total || gave ? `<p class="muted" style="margin:-4px 0 8px;font-size:.9rem">${esc(nm)} gave you <b>${esc(money(total))}</b>. You gave ${esc(nm)} <b>${esc(money(gave))}</b>.</p>` : `<p class="muted" style="margin:-4px 0 8px;font-size:.88rem">Keep track of moi both ways: what ${esc(nm)} gave at your functions and what you gave at theirs.</p>`}
+    ${total || gave ? `<p class="muted" style="margin:-4px 0 8px;font-size:.875rem">${esc(nm)} gave you <b>${esc(money(total))}</b>. You gave ${esc(nm)} <b>${esc(money(gave))}</b>.</p>` : `<p class="muted" style="margin:-4px 0 8px;font-size:.875rem">Keep track of moi both ways: what ${esc(nm)} gave at your functions and what you gave at theirs.</p>`}
     ${rows.length ? `<p class="subh" style="margin:8px 0 2px">At your functions</p><div class="rows">${rows.join('')}</div>` : ''}
     ${gRows.length ? `<p class="subh" style="margin:10px 0 2px">At their functions</p><div class="rows">${gRows.join('')}</div>` : ''}
     ${form}<button class="link-btn" style="display:block" data-act="go" data-id="moi">See everyone\u2019s moi</button></section>`;
@@ -228,7 +228,7 @@ function guestRow(f, g, open) {
         <label class="fld" style="margin-top:8px">Note<input data-gfield="note" data-gid="${esc(g.id)}" value="${esc(g.note || '')}" placeholder="e.g. coming by train" autocomplete="off"></label></div>
       <div class="qbtns">${ph ? `<a class="btn-s" href="tel:${esc(ph.tel)}" data-mark="call" data-gid="${esc(g.id)}">📞 Call</a><a class="btn-s" href="https://wa.me/${esc(ph.wa)}?text=${encodeURIComponent(inviteText(f))}" target="_blank" rel="noopener" data-mark="whatsapp" data-gid="${esc(g.id)}">💬 WhatsApp invite</a>` : ''}
         ${p ? `<button class="btn-s" data-act="person" data-id="${esc(g.pid)}">Open ${esc(p.name)}</button>` : ''}<button class="btn-s danger" data-act="g-rm" data-id="${esc(g.id)}">Remove</button></div>
-      ${p && !p.phone ? `<p class="hint-line" style="margin:8px 0 0;font-size:.82rem">Add ${esc(p.name)}\u2019s phone number to call or send a WhatsApp invite from here.</p>` : ''}</div>`;
+      ${p && !p.phone ? `<p class="hint-line" style="margin:8px 0 0;font-size:.8125rem">Add ${esc(p.name)}\u2019s phone number to call or send a WhatsApp invite from here.</p>` : ''}</div>`;
   }
   const gq = (cur().q || '').trim().toLowerCase(), gkey = (gName(g) + ' ' + (p ? (p.tamilName || '') + ' ' + (p.nickname || '') + ' ' + (k ? k.tl + ' ' + k.en + ' ' + (k.custom || k.ta) : '') : '')).toLowerCase();
   return `<div class="grow${g.invited ? ' done' : ''}" data-name="${esc(gkey)}"${gq && !gkey.includes(gq) ? ' hidden' : ''}><div class="gline">
@@ -255,7 +255,7 @@ function pgFunc(c) {
     ${st.n ? `<label class="pill" style="margin:14px 0 0">${ICON.search}<input id="gq" type="search" placeholder="Search guests" autocomplete="off" aria-label="Search guests" value="${esc(c.q || '')}"></label><div class="chips" style="margin-top:10px">${chip('all', `All (${st.n})`)}${chip('todo', `To invite (${st.n - st.inv})`)}${chip('inv', `Invited (${st.inv})`)}${chip('noreply', `No reply (${f.guests.filter(g => g.invited && !g.rsvp).length})`)}${chip('yes', `Coming (${st.yes})`)}</div>
       <div class="glist">${gs.length ? gs.map(g => guestRow(f, g, c.open === g.id)).join('') : `<p class="empty">No one in this list.</p>`}</div>
       <p class="empty" id="gqNone" hidden>No guest matches that name.</p>
-      <p class="hint-line" style="margin-top:12px;font-size:.84rem">Tap the circle when you\u2019ve invited someone. Tap their name for more: coming or not, how many people, gift received.</p>`
+      <p class="hint-line" style="margin-top:12px;font-size:.8125rem">Tap the circle when you\u2019ve invited someone. Tap their name for more: coming or not, how many people, gift received.</p>`
       : `<p class="empty" style="margin-top:14px">No guests yet. Tap <b>＋ Add guests</b> to pick from your family and friends.</p>`}
     <button class="danger-txt" data-act="func-del" data-id="${esc(f.id)}">Delete this function</button>`;
 }
@@ -473,7 +473,7 @@ function pgDocs(c) {
       : !list.length ? `<p class="empty">Nothing here.</p>`
       : groups.map(([o, ds]) => `${o ? `<p class="subh" style="margin:14px 0 2px">${esc(o === S.me ? 'You' : S.people[o].name)}</p>` : ''}<div class="rows">${ds.map(d => docRow(d, !o)).join('')}</div>`).join('')}
     <button class="btn-p" data-act="doc-new" data-id="" style="margin-top:18px">＋ Add a document</button>
-    <p class="hint-line" style="margin-top:18px;font-size:.84rem">${cloud.user ? (cloud.key ? 'Saved in your account, locked with your vault PIN.' : 'Set or enter your vault PIN in Settings › Account to save documents.') : 'Saved only on this phone, and included in your backup file.'} For Aadhaar, the last 4 digits are enough.</p>`;
+    <p class="hint-line" style="margin-top:18px;font-size:.8125rem">${cloud.user ? (cloud.key ? 'Saved in your account, locked with your vault PIN.' : 'Set or enter your vault PIN in Settings › Account to save documents.') : 'Saved only on this phone, and included in your backup file.'} For Aadhaar, the last 4 digits are enough.</p>`;
 }
 function fieldRows(defs, f, reveal) {
   return defs.filter(([k]) => f[k] !== undefined && f[k] !== '').map(([k, label, kind]) => {
@@ -508,7 +508,7 @@ function pgDoc(c) {
         ? `<button class="thumb pdf" data-act="photo-view" data-id="${esc(pid)}" aria-label="Open PDF ${esc((d.fileMeta[pid] || {}).name || '')}"><span class="pdfic">PDF</span><small>${esc((d.fileMeta[pid] || {}).name || 'document.pdf')}</small></button>`
         : `<button class="thumb" data-act="photo-view" data-id="${esc(pid)}" aria-label="Open photo"><img data-photo="${esc(pid)}" alt=""></button>`).join('')}</div>` : '<p class="muted" style="margin:0 0 6px">Add a photo of the card, or the policy PDF, so you have it handy.</p>'}
       <label class="link-btn" style="display:inline-block;cursor:pointer">＋ Add photo or PDF<input type="file" accept="image/*,application/pdf,.pdf" id="docPhotoIn" multiple hidden></label>
-      <p class="hint-line" style="margin:6px 0 0;font-size:.82rem">${cloud.user ? 'Locked with your vault PIN and saved in your account.' : 'Files stay on this device only, and are included in your backup.'}</p></section>
+      <p class="hint-line" style="margin:6px 0 0;font-size:.8125rem">${cloud.user ? 'Locked with your vault PIN and saved in your account.' : 'Files stay on this device only, and are included in your backup.'}</p></section>
     <button class="danger-txt" data-act="doc-del" data-id="${esc(d.id)}">Delete this document</button>${viewer}`;
 }
 function docInput(prefix, [k, label, kind = 'text', ph = ''], val) {
@@ -650,7 +650,7 @@ function pgAsk(c) {
     ${ans}
     <p class="subh" style="margin-top:20px">Try asking</p>
     <div class="chips wrap">${aiSuggestions().map(s => `<button class="chip" data-act="ask-sugg" data-id="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-    <p class="hint-line" style="margin-top:22px;font-size:.84rem">To answer, your saved details (names, relations, dates, likes, notes, document types and due dates) are sent to Claude. Phone numbers, document numbers and photos are not sent. Each question uses your own Claude usage.</p>`;
+    <p class="hint-line" style="margin-top:22px;font-size:.8125rem">To answer, your saved details (names, relations, dates, likes, notes, document types and due dates) are sent to Claude. Phone numbers, document numbers and photos are not sent. Each question uses your own Claude usage.</p>`;
 }
 
 /* ---------- backup ---------- */
@@ -710,7 +710,7 @@ function moiForm(c) {
   return `<div class="qlike" style="margin-top:14px">
     <div class="seg"><button type="button" data-act="moi-mode" data-id="got" aria-pressed="${got}">They gave me</button><button type="button" data-act="moi-mode" data-id="gave" aria-pressed="${!got}">I gave them</button></div>
     <div class="qrow" style="grid-template-columns:1fr;margin-top:8px"><select id="mnPerson" aria-label="Person"><option value="">Choose the person</option>${ppl.map(p => `<option value="${esc(p.id)}">${esc(p.name + (p.dead ? ' (passed away)' : ''))}</option>`).join('')}</select></div>
-    <div id="mnGot"${got ? '' : ' hidden'}>${fl.length ? `<div class="qrow" style="grid-template-columns:1fr;margin-top:6px"><select id="mnFunc" aria-label="Your function">${fl.map(f => `<option value="${esc(f.id)}">${esc('At my ' + f.title + (f.on ? ', ' + fmtDate(f.on) : ''))}</option>`).join('')}</select></div><p class="hint-line" style="margin:6px 0 0;font-size:.84rem">If they aren\u2019t on that guest list, they\u2019ll be added to it.</p>` : `<p class="muted" style="margin:8px 0 0">You haven\u2019t planned a function yet. <button class="link-btn" data-act="func-new" style="margin:0">Plan a function</button></p>`}</div>
+    <div id="mnGot"${got ? '' : ' hidden'}>${fl.length ? `<div class="qrow" style="grid-template-columns:1fr;margin-top:6px"><select id="mnFunc" aria-label="Your function">${fl.map(f => `<option value="${esc(f.id)}">${esc('At my ' + f.title + (f.on ? ', ' + fmtDate(f.on) : ''))}</option>`).join('')}</select></div><p class="hint-line" style="margin:6px 0 0;font-size:.8125rem">If they aren\u2019t on that guest list, they\u2019ll be added to it.</p>` : `<p class="muted" style="margin:8px 0 0">You haven\u2019t planned a function yet. <button class="link-btn" data-act="func-new" style="margin:0">Plan a function</button></p>`}</div>
     <div id="mnGave"${got ? ' hidden' : ''}><div class="qrow" style="grid-template-columns:1.4fr 1fr;margin-top:6px"><input id="mnTitle" placeholder="Their function, e.g. Wedding" aria-label="Their function" autocomplete="off"><input type="date" id="mnDate" aria-label="Date of their function"></div></div>
     <div class="qrow" style="grid-template-columns:1fr;margin-top:6px"><input id="mnAmt" inputmode="numeric" placeholder="Amount ₹" aria-label="Amount in rupees" autocomplete="off"></div>
     <div class="qbtns"><button class="btn-s p" data-act="moi-save">Save</button><button class="btn-s" data-act="moi-cancel">Cancel</button></div></div>`;
@@ -723,15 +723,15 @@ function pgMoi(c) {
   const chip = (id, label) => `<button class="chip" data-act="filter" data-id="${id}" aria-pressed="${f === id}">${label}</button>`;
   const row = x => {
     const more = x.diff > 0 ? `They gave ${money(x.diff)} more` : x.diff < 0 ? `You gave ${money(-x.diff)} more` : 'Even';
-    const inner = `${x.p ? avatar(x.p) : `<span class="av" style="--h:#44505C" aria-hidden="true">${esc((x.name || '?')[0].toUpperCase())}</span>`}<span class="tx"><span class="t1">${esc(x.name)}</span><span class="t2">${esc(`They gave ${money(x.got)}, you gave ${money(x.gave)}`)}</span><span class="t2" style="font-weight:700;color:var(--ink)">${esc(more)}</span></span>`;
+    const inner = `${x.p ? avatar(x.p) : `<span class="av" style="--h:#44505C" aria-hidden="true">${esc((x.name || '?')[0].toUpperCase())}</span>`}<span class="tx"><span class="t1">${esc(x.name)}</span><span class="t2">${esc(`They gave ${money(x.got)}, you gave ${money(x.gave)}`)}</span><span class="t2" style="font-weight:600;color:var(--ink)">${esc(more)}</span></span>`;
     return x.p ? `<button class="r" data-act="person" data-id="${esc(x.k)}">${inner}</button>` : `<div class="r gr">${inner}</div>`;
   };
   return bar('Moi notebook') +
-    `<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-top:4px"><div><b style="font-size:1.1rem">${esc(money(got))}</b><span>You received</span></div><div><b style="font-size:1.1rem">${esc(money(gave))}</b><span>You gave</span></div><div><b style="font-size:1.1rem">${esc(money(Math.abs(got - gave)))}</b><span>${got >= gave ? 'More received' : 'More given'}</span></div></div>
+    `<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-top:4px"><div><b style="font-size:1.125rem">${esc(money(got))}</b><span>You received</span></div><div><b style="font-size:1.125rem">${esc(money(gave))}</b><span>You gave</span></div><div><b style="font-size:1.125rem">${esc(money(Math.abs(got - gave)))}</b><span>${got >= gave ? 'More received' : 'More given'}</span></div></div>
     ${moiForm(c)}
     ${L.length ? `<div class="chips" style="margin-top:14px">${chip('all', `Everyone (${L.length})`)}${chip('owe', `They gave more (${owe.length})`)}${chip('ahead', `You gave more (${ahead.length})`)}</div>
       <div class="rows">${list.length ? list.map(row).join('') : `<p class="empty">No one in this list.</p>`}</div>
-      <p class="hint-line" style="margin-top:12px;font-size:.84rem">Tap a person to add or change their moi. \u201cThey gave more\u201d is a quick list of who to return moi to at their next function.</p>`
+      <p class="hint-line" style="margin-top:12px;font-size:.8125rem">Tap a person to add or change their moi. \u201cThey gave more\u201d is a quick list of who to return moi to at their next function.</p>`
       : `<p class="empty" style="margin-top:14px">No moi saved yet. Enter moi received in a function\u2019s guest list, or open a person and tap <b>＋ Moi I gave at their function</b>.</p>`}`;
 }
 

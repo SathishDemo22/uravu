@@ -1,12 +1,11 @@
 /* Uravu service worker: the app opens from files saved on the phone, so a weak signal never holds it up.
    You MUST change VERSION whenever you publish: phones keep the saved files until they see a new VERSION. */
-const VERSION = 'uravu-2026-12-22-2';
+const VERSION = 'uravu-2026-12-22-3';
 const SHELL = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css', './config.js', './vendor/supabase.js',
   './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/remind.js', './js/main.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
-const FONT_CACHE = 'uravu-fonts';
 
 // A new version waits until the open app is closed (or asks for it, see js/main.js), so a page never runs a mix of old and new files
 self.addEventListener('install', e => {
@@ -16,7 +15,7 @@ self.addEventListener('message', e => { if (e.data === 'take-over') self.skipWai
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== FONT_CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -36,15 +35,6 @@ self.addEventListener('fetch', e => {
   // The page itself
   if (req.mode === 'navigate') {
     e.respondWith(/\/privacy(\.html)?$/.test(url.pathname) ? shellFile(req, './privacy.html') : shellFile(req, './index.html').then(r => r || caches.match('./')));
-    return;
-  }
-
-  // Google Fonts: keep a copy once downloaded
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith(caches.open(FONT_CACHE).then(c => c.match(req).then(hit => {
-      const net = fetch(req).then(res => { if (res.ok || res.type === 'opaque') c.put(req, res.clone()); return res; }).catch(() => hit);
-      return url.hostname === 'fonts.gstatic.com' ? (hit || net) : (hit ? (net.catch(() => {}), hit) : net);
-    })));
     return;
   }
 

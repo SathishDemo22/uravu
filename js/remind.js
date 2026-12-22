@@ -66,7 +66,7 @@ function saveIcs() {
   toast(`Saved ${n} date${n === 1 ? '' : 's'}. Open the file to add them to your calendar.`);
 }
 const calCard = () => `<div class="calcard"><button class="plain-btn" data-act="cal-ics">📅 Add all dates to your calendar</button>
-  <p class="hint-line" style="margin-top:6px;font-size:.84rem">Saves one file with every birthday, anniversary, remembrance day and renewal. Opens in Apple Calendar and Outlook; for Google Calendar, import it on a computer, or use “Add to Google Calendar” on each date. Save it again after you add dates.</p></div>`;
+  <p class="hint-line" style="margin-top:6px;font-size:.8125rem">Saves one file with every birthday, anniversary, remembrance day and renewal. Opens in Apple Calendar and Outlook; for Google Calendar, import it on a computer, or use “Add to Google Calendar” on each date. Save it again after you add dates.</p></div>`;
 
 /* ---------- morning notifications on this device ---------- */
 /* The phone subscribes to its browser's push service and saves that address in push_devices. Every morning the
