@@ -1,7 +1,7 @@
 # Uravu – உறவு
 
 Family and friends, in Tamil and English. A single-page app that installs on your phone and works offline.
-With Supabase set up in `config.js`, Uravu is **online only**: you sign in, your family is kept in your account (the same on every device, with live updates), and nothing about your family is stored on the phone. Document numbers and files are encrypted on the phone with your vault PIN first. See **[SUPABASE.md](SUPABASE.md)**.
+With Supabase set up in `config.js`, you sign in and your family is kept in your account (the same on every device, with live updates). Each device keeps a copy, so the app opens straight away and works offline; signing out erases it. Document numbers and files are encrypted on the phone with your vault PIN first. See **[SUPABASE.md](SUPABASE.md)**.
 Without `config.js` values it works the original way, saved on the device only.
 
 ## Files
@@ -128,10 +128,10 @@ Open the `https://` link on your phone.
 1. Change the `VERSION` line at the top of `sw.js`, for example `uravu-2026-11-21-2`.
 2. Commit and push.
 
-Installed phones get the new version the next time they open the app while online.
+**Don't skip step 1.** Phones open the app from saved files and only look for new ones when `VERSION` changes. An installed phone downloads the new version in the background the next time it's opened online, and switches to it when the app goes to the background or is next opened.
 
 ## Your data
 
-- With accounts on (the published app): you sign in, and your data is kept in your Supabase account. Only you can read it (row-level security). Document numbers, notes, photos and PDFs are encrypted on the phone with your vault PIN before they're saved. Nothing about your family is stored on the phone; the app needs internet to make changes. See [privacy.html](privacy.html).
+- With accounts on (the published app): you sign in, and your data is kept in your Supabase account. Only you can read it (row-level security). Document numbers, notes, photos and PDFs are encrypted on the phone with your vault PIN before they're saved. The phone keeps a copy so the app works offline; document details in it stay encrypted, and signing out erases it. See [privacy.html](privacy.html).
 - **Account › Download all my data** saves everything as one file (not encrypted, so keep it safe). It can be restored from Settings.
 - Publishing the app does not publish your data.

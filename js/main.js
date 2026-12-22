@@ -18,7 +18,16 @@ async function installApp() {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (['home', 'settings'].includes(cur().p)) rerender(); });
 window.addEventListener('appinstalled', () => { installEvt = null; toast('Uravu installed'); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  // The app opens from its saved files; a new version is fetched behind it and takes over when nobody is looking:
+  // the next time Uravu is opened, or when it goes to the background with nothing half-typed.
+  let swReg = null, swapping = false;
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (!swReg) return;
+    if (document.visibilityState === 'visible') { swReg.update().catch(() => {}); return; }
+    if (swReg.waiting && !isForm(cur()) && !isSheet(cur()) && !document.querySelector('#app input:not([type=search]), #app textarea')) { swapping = true; swReg.waiting.postMessage('take-over'); }
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (swapping) { swapping = false; location.reload(); } });
 }
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';

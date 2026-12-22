@@ -1,7 +1,8 @@
 /* Uravu – cloud: sign-in, your data in Supabase, document vault (encrypted on this device) */
-/* With config.js filled in, Uravu is online only: you must sign in, your data is read from your account and
-   every change is saved straight to it. Nothing about your family is written to this device: it lives in
-   memory while the app is open. Only the sign-in and the vault key are remembered on the device.
+/* With config.js filled in you must sign in, and your account holds your family. This device keeps a copy, so the
+   app opens straight away and works with no internet: every change is written to the copy first, then sent to the
+   account. Document numbers, notes and files are never in the copy readable: they stay encrypted with the vault key.
+   Signing out erases the copy.
    Changes are found by comparing the data with what the account has, then pushed; changes from your other
    devices arrive live. Newest edit wins (by updated_at). Deletes are soft.
    Without config.js values the app works as before, on this device only. */
@@ -11,8 +12,8 @@ const CLOUD_TABLES = ['settings', 'people', 'likes', 'links', 'events', 'docs', 
 const VAULT_TABLES = { docs: ['f', 'note', 'title', 'fileMeta'], doc_terms: ['f'] };   // these fields are encrypted
 const VAULT_ITER = 600000;
 // phase: off (no cloud) | connecting | signin | loading | offline (nothing loaded yet) | error | ready
-// status, once ready: synced | syncing | offline (read only) | error
-const cloud = { api: null, user: null, phase: 'off', status: 'off', last: '', err: '', key: null, vault: null, pending: 0, lockedN: 0, needsRender: false, live: false, base: null, old: null };
+// status, once ready: synced | syncing | offline (changes wait in the copy) | error
+const cloud = { api: null, user: null, phase: 'off', status: 'off', last: '', err: '', key: null, vault: null, pending: 0, lockedN: 0, needsRender: false, live: false, base: null, old: null, connected: false, delFiles: [] };
 
 /* ---------- data ⇄ rows ---------- */
 function hashStr(str) {   // cyrb53: a quick fingerprint, only to notice changes
@@ -71,7 +72,7 @@ function fromRows(m, prev) {
   return s;
 }
 
-/* ---------- small store on the device: only the vault key (and, from older versions, sync notes) ---------- */
+/* ---------- small store on the device: the copy of your family, the vault key (and, from older versions, sync notes) ---------- */
 const SDB = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
@@ -79,12 +80,11 @@ const SDB = (() => {
     catch (e) { rej(e); }
   }));
   const run = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('kv', mode), r = fn(t.objectStore('kv')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); };
-  return { get: k => run('readonly', st => st.get(k)), put: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)) };
+  return { open, get: k => run('readonly', st => st.get(k)), put: (k, v) => run('readwrite', st => st.put(v, k)), del: k => run('readwrite', st => st.delete(k)) };
 })();
-// What the account has, row by row (fingerprint + time). In memory only.
+// What the account has, row by row (fingerprint + time + still to send). Kept with the copy.
 const newState = () => ({ rows: {}, cursor: '', setup: false, locked: {} });
 let syncState = null;
-const saveState = () => Promise.resolve();
 // The empty starting point before the account's data has loaded
 const cloudEmpty = () => ({ me: 'me', people: { me: blankPerson('me', {}) }, edges: [], events: [], settings: { lang: 'both' }, blocked: [], docs: [], funcs: [], given: [] });
 
@@ -115,9 +115,21 @@ function splitSecret(t, data) {
 /* ---------- the Supabase connection ---------- */
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 const backTo = () => location.origin + location.pathname;
+// Reading gives up when the server hasn't started to answer in 15 seconds, so a dead connection shows "Try again"
+// instead of loading for ever. Once an answer starts it may take as long as it needs; saving is never cut off.
+async function cloudFetch(url, opts = {}) {
+  if ((opts.method || 'GET').toUpperCase() !== 'GET') return fetch(url, opts);
+  const ctl = new AbortController(), outer = opts.signal;
+  if (outer) { if (outer.aborted) ctl.abort(outer.reason); else outer.addEventListener('abort', () => ctl.abort(outer.reason), { once: true }); }
+  let late = false; const h = setTimeout(() => { late = true; ctl.abort(); }, 15000);
+  try { return await fetch(url, Object.assign({}, opts, { signal: ctl.signal })); }
+  catch (e) { throw late ? new Error('network timed out') : e; }
+  finally { clearTimeout(h); }
+}
 function supabaseApi() {
   const sb = window.supabase.createClient(CLOUD_CFG.supabaseUrl, CLOUD_CFG.supabaseAnonKey, {
     auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, storageKey: 'uravu.auth' },
+    global: { fetch: cloudFetch },
   });
   const who = s => s && s.user ? { uid: s.user.id, email: s.user.email || '' } : null;
   const ok = r => { if (r.error) throw r.error; return r.data; };
@@ -209,8 +221,9 @@ function cloudStatusText() {
   if (!cloud.user) return 'Not signed in.';
   const s = cloud.status;
   if (s === 'syncing') return 'Saving…';
-  if (s === 'offline') return 'Offline. You can look around, but changes can’t be saved until you’re back online.';
-  if (s === 'error') return 'Couldn’t reach your account: ' + (cloud.err || 'unknown problem') + '. Trying again.';
+  const n = cloud.pending, kept = COPY.ok && n ? ` ${n} change${n === 1 ? ' is' : 's are'} kept on this device and will be sent when you’re back online.` : '';
+  if (s === 'offline') return 'Offline.' + (COPY.ok ? kept || ' You can still look around and make changes.' : ' You can look around, but changes can’t be saved until you’re back online.');
+  if (s === 'error') return 'Couldn’t reach your account: ' + (cloud.err || 'unknown problem') + '. Trying again.' + kept;
   const v = docsWaiting() ? (cloud.vault ? ' Documents need your vault PIN.' : ' Set a vault PIN to save documents.') : '';
   return 'Everything is saved in your account' + (cloud.last ? ', ' + agoTxt(cloud.last) : '') + '.' + (cloud.live ? ' Live: changes from your other devices appear by themselves.' : '') + v;
 }
@@ -219,19 +232,21 @@ function agoTxt(iso) {
   return s < 45 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : 'on ' + fmtDate(iso.slice(0, 10));
 }
 const cloudDot = () => !cloud.user ? '' : cloud.status === 'synced' && !docsWaiting() ? 'ok' : cloud.status === 'syncing' ? 'busy' : 'warn';
-const readOnly = () => cloud.phase === 'ready' && (cloud.status === 'offline' || !navigator.onLine);
+const netDown = () => cloud.phase === 'ready' && (cloud.status === 'offline' || !navigator.onLine);
+const readOnly = () => netDown() && !COPY.ok;   // no copy on this device (storage blocked or full): offline changes have nowhere to go
 function setStatus(s, err) {
   cloud.status = s; if (err !== undefined) cloud.err = err;
   document.querySelectorAll('[data-cloud-status]').forEach(el => { el.textContent = cloudStatusText(); });
   document.querySelectorAll('[data-cloud-dot]').forEach(el => { el.dataset.cloudDot = cloudDot(); });
-  const bar = document.getElementById('roBar'); if (bar) bar.hidden = !readOnly();
-  document.body.classList.toggle('read-only', readOnly());
+  const bar = document.getElementById('roBar'); if (bar) { bar.hidden = !netDown(); bar.textContent = readOnly() ? 'Offline: view only. Changes need internet.' : 'Offline. Changes are kept on this device.'; }
+  document.body.classList.toggle('is-offline', netDown());
 }
 
 /* ---------- saving ---------- */
 let syncChain = Promise.resolve(), syncTimer = null, cloudApplying = false, retryTimer = null;
 const locked = fn => (syncChain = syncChain.then(fn, fn));
 // Compare the data with what the account has; anything different is marked to send, stamped with the time of the edit
+// Runs in one go (nothing is awaited), so it is safe at any moment, even while a sync is waiting for the network
 async function detect() {
   if (!syncState) return 0;
   ensureIds(S);
@@ -256,20 +271,25 @@ function finishData(next) {
 const canDraw = () => !(isForm(cur0()) || isSheet(cur0()));
 // Put rows from the account into the app's data. Newest edit wins.
 async function applyRemote(list, opts = {}) {
+  // Open the encrypted ones first. After this nothing is awaited, so an edit made meanwhile can't be overwritten.
+  const opened = new Map();
+  if (cloud.key) await Promise.all(list.map(async x => { if (VAULT_TABLES[x.t] && x.r.secret && !x.r.deleted) { try { opened.set(x.r, await openJSON(cloud.key, x.r.secret)); } catch (e) {} } }));
   const cur = opts.replace ? new Map() : toRows(S); let changed = 0;
   for (const { t, r } of list) {
     const k = t + '|' + r.id, m = syncState.rows[k];
     if (t === 'settings' && r.id === 'vault') { if (!r.deleted) cloud.vault = r.data; continue; }
-    if (!opts.replace && m && m.u >= r.updated_at) continue;   // ours is the same or newer
+    const lk = syncState.locked[k];
+    if (!opts.replace && m && m.u >= r.updated_at) { if (lk && lk.r.updated_at <= m.u) delete syncState.locked[k]; continue; }   // ours is the same or newer
+    if (lk && lk.r.p && lk.r.updated_at > r.updated_at) continue;   // changed here, not sent yet, and the vault is locked
     if (r.deleted) { cur.delete(k); delete syncState.locked[k]; syncState.rows[k] = { h: '', u: r.updated_at, p: 0, d: 1 }; changed++; continue; }
     let data = r.data;
     if (VAULT_TABLES[t] && r.secret) {
-      if (!cloud.key) { syncState.locked[k] = { t, r }; continue; }
-      try { data = Object.assign({}, data, await openJSON(cloud.key, r.secret)); } catch (e) { syncState.locked[k] = { t, r }; continue; }
+      if (!opened.has(r)) { syncState.locked[k] = { t, r }; continue; }
+      data = Object.assign({}, data, opened.get(r));
     }
     delete syncState.locked[k];
     cur.set(k, { t, id: r.id, data });
-    syncState.rows[k] = { h: rowHash(data), u: r.updated_at, p: 0 };
+    syncState.rows[k] = { h: rowHash(data), u: r.updated_at, p: r.p ? 1 : 0 };   // r.p: a change made here before the vault was locked
     changed++;
   }
   cloud.lockedN = Object.keys(syncState.locked).length;
@@ -282,7 +302,9 @@ const cur0 = () => ui.stack[ui.stack.length - 1];
 async function pullAll(opts) {
   const since = syncState.cursor ? new Date(Date.parse(syncState.cursor) - 120000).toISOString() : '';   // a little overlap, in case of slow saves
   const list = []; let max = syncState.cursor;
-  for (const t of CLOUD_TABLES) for (const r of await cloud.api.pull(t, since)) { list.push({ t, r }); if (!max || r.server_at > max) max = r.server_at; }
+  // all tables at once: one after another, opening the app took ten round trips
+  const got = await Promise.all(CLOUD_TABLES.map(t => cloud.api.pull(t, since)));
+  CLOUD_TABLES.forEach((t, i) => { for (const r of got[i]) { list.push({ t, r }); if (!max || r.server_at > max) max = r.server_at; } });
   await applyRemote(list, opts);
   syncState.cursor = max || '';
 }
@@ -305,10 +327,10 @@ async function pushAll() {
     }
     for (let i = 0; i < send.length; i += 200) {
       const part = send.slice(i, i + 200), done = await cloud.api.push(t, part.map(x => x[1]));
-      const stale = [];
-      for (const [k, row] of part) { if (syncState.rows[k] && syncState.rows[k].u === row.updated_at) syncState.rows[k].p = 0; if (!done.has(row.id)) stale.push(row.id); }
+      const stale = [];   // changed again here while it was being sent (u differs): leave it, the next sync sends it
+      for (const [k, row] of part) { if (!syncState.rows[k] || syncState.rows[k].u !== row.updated_at) continue; syncState.rows[k].p = 0; if (!done.has(row.id)) stale.push([row.id, row.updated_at]); }
       // the account had a newer edit: take it
-      if (stale.length) { const got = await cloud.api.get(t, stale); for (const r of got) { const k = t + '|' + r.id; if (syncState.rows[k]) syncState.rows[k].u = ''; } await applyRemote(got.map(r => ({ t, r }))); }
+      if (stale.length) { const sent = new Map(stale), got = await cloud.api.get(t, [...sent.keys()]); for (const r of got) { const m = syncState.rows[t + '|' + r.id]; if (m && m.u === sent.get(r.id)) m.u = ''; } await applyRemote(got.map(r => ({ t, r }))); }
     }
   }
   cloud.pending = Object.values(syncState.rows).filter(m => m.p).length;
@@ -316,8 +338,11 @@ async function pushAll() {
 const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timed? ?out/i.test(String(e && (e.message || e)));
 function runSync() {
   if (!cloud.user || !syncState || !syncState.setup) return Promise.resolve();
+  if (!cloud.connected) { if (!navigator.onLine) { setStatus('offline'); return Promise.resolve(); } return connect().then(() => cloud.connected ? runSync() : undefined); }
   return locked(async () => {
+    if (!syncState) return;
     if (!navigator.onLine) { setStatus('offline'); return; }
+    const wasDown = cloud.status === 'offline' || cloud.status === 'error';
     setStatus('syncing');
     try {
       await detect();
@@ -326,23 +351,27 @@ function runSync() {
       if (cloud.key && Object.keys(syncState.locked).length) await applyRemote(Object.values(syncState.locked).map(x => ({ t: x.t, r: Object.assign({}, x.r) })));
       await detect();
       await pushAll();
+      await flushFileDeletes().catch(() => {});
       cloud.base = structuredClone(toRows(S));   // what the account has now: an offline edit goes back to this
       cloud.last = new Date().toISOString();
       setStatus('synced', ''); clearTimeout(retryTimer);
+      if (wasDown && !cloud.live) { liveStop(); liveStart(); }   // the live connection may have given up while the account was out of reach
     } catch (e) {
       const off = isNetErr(e);
       setStatus(off ? 'offline' : 'error', off ? '' : String(e && (e.message || e)).slice(0, 140));
       clearTimeout(retryTimer); retryTimer = setTimeout(() => runSync(), 15000);   // keep trying
     }
+    copySave();
     if (cloud.needsRender && canDraw()) { cloud.needsRender = false; render(); }
   });
 }
-// Called by save(). Offline, the change can't be kept: the data goes back to what the account has.
-// Online, the change is noted now (its time decides "newest wins") and sent half a second later.
+// Called by save(). The change is noted now (its time decides "newest wins"), written to this device's copy, and sent
+// half a second later, or when the internet is back. Only when there is no copy is an offline change undone.
 function cloudSaved() {
   if (cloudApplying || cloud.phase !== 'ready' || !syncState) return;
   if (readOnly()) { undoOffline(); return; }
-  locked(detect);
+  detect(); copySave(); askPersist();
+  if (netDown()) setStatus(cloud.status);   // the count of changes waiting
   clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(), 500);
 }
 let undoQueued = false;
@@ -363,21 +392,109 @@ if (cloudConfigured()) Object.assign(IDB, {
   async get(pid) {
     if (PHOTO_MEM.has(pid)) return PHOTO_MEM.get(pid);
     if (!cloud.key || !cloud.user) return null;
+    if (!cloud.connected) await connect();
     const enc = await cloud.api.download(pid); if (!enc) return null;
     const v = td.decode(await openBytes(cloud.key, enc)); PHOTO_MEM.set(pid, v); return v;
   },
   async put(pid, v) {
-    if (readOnly()) throw uravuErr('You’re offline. Add the file when you’re back online.');
+    if (netDown()) throw uravuErr('You’re offline. Add the file when you’re back online.');
     if (!cloud.key) throw uravuErr('Set or enter your vault PIN first: Settings › Account › Document vault.');
     await cloud.api.upload(pid, await sealBytes(cloud.key, te.encode(v))); PHOTO_MEM.set(pid, v);
   },
-  async del(pid) { PHOTO_MEM.delete(pid); if (cloud.user) await cloud.api.removeFiles([pid]); },
+  // offline, the file is removed from the account at the next sync
+  async del(pid) { PHOTO_MEM.delete(pid); if (!cloud.user) return; cloud.delFiles.push(pid); copySave(); if (!netDown()) await flushFileDeletes(); },
   async all() {   // for "Download all my data"
     const out = {};
     for (const pid of new Set((S.docs || []).flatMap(d => d.photos || []))) { try { const v = await IDB.get(pid); if (v) out[pid] = v; } catch (e) {} }
     return out;
   },
 });
+
+async function flushFileDeletes() {
+  const names = [...cloud.delFiles]; if (!names.length || !cloud.connected) return;
+  await cloud.api.removeFiles(names); cloud.delFiles = cloud.delFiles.filter(x => !names.includes(x)); copySave();
+}
+
+/* ---------- the copy on this device ---------- */
+// One record per row, under copy|<user>|<table>|<id>, plus one note about the copy (copyInfo) that also says whose it is.
+// Only rows that changed are written. A record is never replaced by an older one, so two open windows don't undo
+// each other. Encrypted fields are stored encrypted; a document that has no vault key yet isn't stored at all.
+const COPY = { ok: false, stop: false, busy: null, again: false, seen: new Map() };
+const copyKey = (uid, k) => `copy|${uid}|${k}`, copyRange = p => IDBKeyRange.bound(p, p + '\uffff');
+function copySave() {
+  if (COPY.stop || !cloud.user || !syncState || !syncState.setup) return Promise.resolve();
+  if (COPY.busy) { COPY.again = true; return COPY.busy; }
+  COPY.busy = (async () => {
+    const was = COPY.ok;
+    try { do { COPY.again = false; await copyWrite(); } while (COPY.again && !COPY.stop); }
+    catch (e) { COPY.ok = false; if (was) toast('Couldn’t keep a copy on this device. Stay online until your changes are saved.'); }
+    finally { COPY.busy = null; if (was !== COPY.ok && cloud.phase === 'ready') setStatus(cloud.status); }
+  })();
+  return COPY.busy;
+}
+async function copyWrite() {
+  const st = syncState, u = cloud.user, key = cloud.key; if (!st || !u) return;
+  const rows = toRows(S), out = [], seal = [];
+  for (const [k, m] of Object.entries(st.rows)) {
+    const sig = [m.u, m.p, m.d || 0].join(); if (COPY.seen.get(k) === sig) continue;
+    if (m.d) { out.push([k, { u: m.u, p: m.p, d: 1 }, k, sig]); continue; }
+    const r = rows.get(k); if (!r || rowHash(r.data) !== m.h) continue;   // edited a moment ago: its own save() writes it
+    if (!VAULT_TABLES[r.t]) { out.push([k, { u: m.u, p: m.p, data: r.data }, k, sig]); continue; }
+    if (!key) continue;
+    const { plain, secret } = splitSecret(r.t, r.data);
+    seal.push(sealJSON(key, secret).then(s => out.push([k, { u: m.u, p: m.p, data: plain, secret: s }, k, sig])));
+  }
+  for (const [k, { r }] of Object.entries(st.locked)) {
+    const sig = [r.updated_at, r.p || 0].join(); if (COPY.seen.get('L|' + k) === sig) continue;
+    out.push([k, { u: r.updated_at, p: r.p || 0, data: r.data, secret: r.secret }, 'L|' + k, sig]);
+  }
+  const info = { uid: u.uid, email: u.email, cursor: st.cursor, vault: cloud.vault, last: cloud.last, del: cloud.delFiles, order: [...rows.keys()] };
+  await Promise.all(seal);
+  const db = await SDB.open(); if (syncState !== st || COPY.stop) return;
+  await new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite'), s = t.objectStore('kv');
+    for (const [k, rec] of out) { const id = copyKey(u.uid, k), g = s.get(id); g.onsuccess = () => { if (!g.result || g.result.u <= rec.u) s.put(rec, id); }; }
+    s.put(info, 'copyInfo');
+    t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error('storage'));
+  });
+  out.forEach(x => COPY.seen.set(x[2], x[3])); COPY.ok = true;
+}
+// Fill the app from this device's copy. False when there is none for this user.
+async function copyOpen(u) {
+  try {
+    const info = await SDB.get('copyInfo'); if (!info || info.uid !== u.uid) return false;
+    const db = await SDB.open(), pre = copyKey(u.uid, '');
+    const [keys, recs] = await new Promise((res, rej) => { const t = db.transaction('kv', 'readonly'), s = t.objectStore('kv'), a = s.getAllKeys(copyRange(pre)), b = s.getAll(copyRange(pre)); t.oncomplete = () => res([a.result, b.result]); t.onerror = () => rej(t.error); });
+    const key = (await SDB.get('key:' + u.uid)) || null, st = newState(), got = [], seen = new Map();
+    await Promise.all(recs.map(async (x, i) => {
+      const k = keys[i].slice(pre.length), t = k.slice(0, k.indexOf('|')), id = k.slice(t.length + 1), sig = [x.u, x.p, x.d || 0].join();
+      if (x.d) { st.rows[k] = { h: '', u: x.u, p: x.p, d: 1 }; seen.set(k, sig); return; }
+      let data = x.data;
+      if (x.secret) {
+        try { data = Object.assign({}, data, await openJSON(key, x.secret)); }
+        catch (e) { st.locked[k] = { t, r: { id, data: x.data, secret: x.secret, updated_at: x.u, deleted: false, p: x.p } }; seen.set('L|' + k, [x.u, x.p].join()); return; }
+      }
+      got.push([k, { t, id, data }]); st.rows[k] = { h: '', u: x.u, p: x.p }; seen.set(k, sig);
+    }));
+    const at = new Map((info.order || []).map((k, i) => [k, i])); got.sort((a, b) => (at.get(a[0]) ?? 1e9) - (at.get(b[0]) ?? 1e9));
+    const m = new Map(got); if (!m.has('settings|main')) return false;
+    S = finishData(fromRows(m, cloudEmpty())); kc = {}; dataVer++;
+    // fingerprints of what the app holds now, so opening never looks like an edit
+    const rows = toRows(S); for (const [k] of got) if (rows.has(k)) st.rows[k].h = rowHash(rows.get(k).data);
+    st.cursor = info.cursor || ''; st.setup = true; syncState = st;
+    cloud.user = u; cloud.key = key; cloud.vault = info.vault || null; cloud.last = info.last || ''; cloud.delFiles = info.del || [];
+    cloud.lockedN = Object.keys(st.locked).length; cloud.pending = Object.values(st.rows).filter(x => x.p).length + Object.values(st.locked).filter(x => x.r.p).length;
+    cloud.base = structuredClone(rows); COPY.seen = seen; COPY.ok = true; COPY.stop = false;
+    return true;
+  } catch (e) { return false; }
+}
+// Erase the copy (everyone's: a device holds one family at a time)
+async function copyWipe() {
+  COPY.stop = true; COPY.ok = false; COPY.seen = new Map();
+  try { await COPY.busy; } catch (e) {}
+  COPY.seen = new Map(); COPY.ok = false;
+  try { await SDB.del(copyRange('copy|')); await SDB.del('copyInfo'); } catch (e) {}
+}
 
 /* ---------- vault PIN ---------- */
 // The vault row (settings 'vault') holds { salt, iter, check } and, once the PIN has been changed, wrap: the vault
@@ -427,23 +544,30 @@ const docsWaiting = () => !cloud.key && ((S.docs || []).length > 0 || cloud.lock
 function gotoPhase(p) { cloud.phase = p; render(); }
 async function onSignedIn(u) {
   if (cloud.user && cloud.user.uid === u.uid && cloud.phase !== 'signin') return;
-  cloud.user = u;
+  liveStop(); cloud.user = u; cloud.connected = true; cloud.phase = 'loading';
+  if (await copyOpen(u)) { openApp(); online(); return; }   // signed out by the server earlier with changes still to send
+  await copyWipe();   // whatever was here belongs to someone else
   try { cloud.key = (await SDB.get('key:' + u.uid)) || null; } catch (e) { cloud.key = null; }
   await loadAccount();
 }
-// Fetch everything from the account into memory, then open the app
+function openApp() {
+  cloud.phase = 'ready'; setStatus(navigator.onLine ? 'syncing' : 'offline', '');
+  const st = parseRoute(cloud.route || ''); ui = { stack: st || [{ p: 'home' }], q: '' };
+  render();
+}
+function online() { runSync(); liveStart(); checkOldCopy(); }
+// Nothing on this device yet: fetch everything from the account, then open the app
 async function loadAccount() {
   if (!cloud.user) return;
   if (!navigator.onLine) { gotoPhase('offline'); return; }
   gotoPhase('loading');
   try {
-    syncState = newState(); S = cloudEmpty();
-    await vaultRefresh().catch(() => {});
-    let fresh = false;
-    await locked(async () => {
-      await pullAll({ replace: true });
-      fresh = !syncState.rows['settings|main'];
-    });
+    syncState = newState(); S = cloudEmpty(); COPY.seen = new Map(); COPY.stop = false; cloud.delFiles = [];
+    let fresh = false, failed = null;
+    await Promise.all([vaultRefresh().catch(() => {}), locked(async () => {
+      try { await pullAll({ replace: true }); fresh = !syncState.rows['settings|main']; } catch (e) { failed = e; }
+    })]);
+    if (failed) throw failed;
     if (fresh) {   // a new account: start with just you
       const nm = (cloud.user.email || '').split('@')[0].replace(/[._\d]+/g, ' ').trim();
       S = cloudEmpty(); S.people.me.name = nm ? nm.replace(/\b\w/g, c => c.toUpperCase()) : 'Me';
@@ -453,6 +577,7 @@ async function loadAccount() {
     cloud.phase = 'ready'; setStatus('synced', '');
     const st = parseRoute(cloud.route || ''); ui = { stack: st || [{ p: 'home' }], q: '' };
     render();
+    copySave(); askPersist();
     if (fresh) { await syncNow(); toast('Welcome! Tap your picture to add your name and details.'); }
     liveStart();
     checkOldCopy();
@@ -463,7 +588,7 @@ async function loadAccount() {
 }
 function signedOutReset() {
   liveStop(); clearTimeout(syncTimer); clearTimeout(retryTimer);
-  cloud.user = null; syncState = null; cloud.key = null; cloud.vault = null; cloud.lockedN = 0; cloud.base = null; cloud.old = null;
+  cloud.connected = false; cloud.pending = 0; cloud.delFiles = []; cloud.user = null; syncState = null; cloud.key = null; cloud.vault = null; cloud.lockedN = 0; cloud.base = null; cloud.old = null;
   PHOTO_MEM.clear(); S = cloudEmpty(); kc = {}; dataVer++;
   ui = { stack: [{ p: 'home' }], q: '' };
   cloud.status = 'off'; gotoPhase('signin');
@@ -482,18 +607,28 @@ function liveStart() {
   } catch (e) { liveOff = null; }
 }
 function liveStop() { if (liveOff) { try { liveOff(); } catch (e) {} } liveOff = null; cloud.live = false; clearTimeout(liveTimer); }
-// Sign out: the session and this device's vault key are removed; nothing else was stored here
+// The server ended the sign-in (password changed, session expired). Changes not sent yet stay in the copy for when the
+// same person signs in again; otherwise the copy goes.
+async function signedOutByServer() {
+  if (cloud.pending && COPY.ok) {
+    try { await copySave(); COPY.stop = true; await SDB.put('copyInfo', Object.assign({}, await SDB.get('copyInfo'), { out: true })); } catch (e) {}   // out: don't open it without signing in
+  } else await copyWipe();
+  signedOutReset();
+  toast('You’ve been signed out. Sign in again to see your family.');
+}
+// Sign out: the copy, the session and this device's vault key are removed
 async function cloudSignOut() {
   try { if (cloud.user && navigator.onLine && cloud.pending) await syncNow(); } catch (e) {}
-  await vaultForget();
+  await copyWipe(); await vaultForget();
   try { await remindSignOut(); } catch (e) {}
   try { await cloud.api.signOut(); } catch (e) {}
+  try { Object.keys(localStorage).filter(k => k.startsWith('uravu.auth')).forEach(k => localStorage.removeItem(k)); } catch (e) {}   // offline, the client may leave the sign-in behind
   signedOutReset();
 }
 async function cloudDeleteAccount() {
   const id = cloud.user.uid; clearTimeout(syncTimer);
   await locked(async () => { await cloud.api.deleteAccount(); });
-  try { await SDB.del('key:' + id); } catch (e) {}
+  await copyWipe(); try { await SDB.del('key:' + id); } catch (e) {}
   signedOutReset();
 }
 
@@ -569,26 +704,53 @@ if (cloudConfigured()) { cloud.phase = 'connecting'; cloud.route = location.hash
 async function cloudInit() {
   if (!cloudConfigured()) return;
   const bar = document.createElement('div'); bar.id = 'roBar'; bar.className = 'ro-bar'; bar.hidden = true; bar.setAttribute('role', 'status');
-  bar.textContent = 'Offline: view only. Changes need internet.'; document.body.appendChild(bar);
+  document.body.appendChild(bar);
+  // the copy on this device opens first, with no waiting for the network; the account catches up behind it
+  if (!authReturn) {
+    let info = null; try { info = await SDB.get('copyInfo'); } catch (e) {}
+    if (info && !info.out && await copyOpen({ uid: info.uid, email: info.email })) openApp();
+  }
+  await connect();
+}
+// Reach the account: load the client, check the sign-in, then sync. Safe to call again and again.
+let connecting = null, listening = false, returned = false;
+function connect() {
+  if (cloud.connected) return Promise.resolve();
+  return connecting || (connecting = connectNow().finally(() => { connecting = null; }));
+}
+async function connectNow() {
   try {
-    if (window.__uravuCloudApi) cloud.api = window.__uravuCloudApi;
-    else { if (!window.supabase) await loadScript('vendor/supabase.js'); cloud.api = supabaseApi(); }
-    if (authReturn && authReturn.err) toast('Sign-in didn’t work: ' + authReturn.err);
-    if (authReturn && authReturn.code) { try { await cloud.api.exchange(authReturn.code); } catch (e) { toast('That sign-in link has expired or was opened on another device. Sign in with your password.'); } }
+    if (!cloud.api) {
+      if (window.__uravuCloudApi) cloud.api = window.__uravuCloudApi;
+      else { if (!window.supabase) await loadScript('vendor/supabase.js'); cloud.api = supabaseApi(); }
+    }
+    if (authReturn && !returned) {
+      returned = true;
+      if (authReturn.err) toast('Sign-in didn’t work: ' + authReturn.err);
+      if (authReturn.code) { try { await cloud.api.exchange(authReturn.code); } catch (e) { toast('That sign-in link has expired or was opened on another device. Sign in with your password.'); } }
+    }
     const u = await cloud.api.session();
-    cloud.api.onAuth((nu, ev) => {
-      if (nu && (!cloud.user || cloud.user.uid !== nu.uid)) onSignedIn(nu);
-      else if (!nu && cloud.user && ev === 'SIGNED_OUT') signedOutReset();
-    });
-    if (u) await onSignedIn(u); else gotoPhase('signin');
+    if (!listening) {
+      listening = true;
+      cloud.api.onAuth((nu, ev) => {
+        if (nu && (!cloud.user || cloud.user.uid !== nu.uid)) onSignedIn(nu);
+        else if (!nu && cloud.user && ev === 'SIGNED_OUT') signedOutByServer();
+      });
+    }
+    if (u && cloud.phase === 'ready' && cloud.user && cloud.user.uid === u.uid) { cloud.user = u; cloud.connected = true; online(); }
+    else if (u) await onSignedIn(u);
+    else if (cloud.phase === 'ready') await signedOutByServer();
+    else gotoPhase('signin');
   } catch (e) {
-    cloud.err = String(e && (e.message || e)).slice(0, 140);
-    gotoPhase(isNetErr(e) ? 'offline' : 'error');
+    const off = isNetErr(e), msg = String(e && (e.message || e)).slice(0, 140);
+    if (cloud.phase === 'ready') { setStatus(off ? 'offline' : 'error', off ? '' : msg); clearTimeout(retryTimer); retryTimer = setTimeout(connect, 15000); return; }
+    cloud.err = msg; gotoPhase(off ? 'offline' : 'error');
   }
 }
+// "Try again" on the screen before the app, and the internet coming back
+const retryOpen = () => cloud.connected && cloud.user ? loadAccount() : connect();
 window.addEventListener('online', () => {
-  if (!cloud.user) { if (cloud.phase === 'offline' && !cloud.api) cloudInit(); return; }
-  if (cloud.phase === 'offline' || cloud.phase === 'error') loadAccount(); else runSync();
+  if (cloud.phase === 'ready') runSync(); else if (cloud.phase === 'offline' || cloud.phase === 'error') retryOpen();
 });
 window.addEventListener('offline', () => { if (cloud.phase === 'ready') setStatus('offline'); });
 document.addEventListener('visibilitychange', () => {

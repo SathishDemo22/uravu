@@ -68,7 +68,7 @@ function normalize() {
   return changed;
 }
 function load() {
-  if (cloudConfigured()) { S = cloudEmpty(); return; }   // online only: the data comes from the account after sign-in
+  if (cloudConfigured()) { S = cloudEmpty(); return; }   // the data comes from this device's copy of the account, or the account itself (cloud.js)
   try {
     const r = localStorage.getItem(KEY);
     if (r) { S = JSON.parse(r); if (S && S.people && S.people[S.me]) { if (normalize()) save(true); return; } }
@@ -78,7 +78,7 @@ function load() {
 let dataVer = 0;   // goes up on every save, so the page under an open sheet knows to redraw
 function save(quiet) {
   kc = {}; dataVer++;
-  if (cloudConfigured()) { cloudSaved(); remindAfterSave(); return; }   // online only: straight to the account, nothing kept on this device
+  if (cloudConfigured()) { cloudSaved(); remindAfterSave(); return; }   // to this device's copy, then the account
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { if (!quiet) toast('Couldn’t save. Try a smaller photo.'); }
   if (!quiet) askPersist();   // ask the browser not to clear this data
