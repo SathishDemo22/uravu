@@ -41,10 +41,10 @@ function quickDate(id, c) {
   const p = S.people[id], k = c.qd;
   if (!k) return `<div class="chips wrap" style="margin-top:10px">${!p.dob ? `<button class="chip" data-act="qd-open" data-id="birthday">🎂 Add birthday</button>` : ''}<button class="chip" data-act="qd-open" data-id="anniversary">💍 Anniversary</button><button class="chip" data-act="qd-open" data-id="milestone">⭐ Special moment</button></div>`;
   const sp = spouseOf(id);
-  const hint = k === 'anniversary' && sp ? `<p class="hint-line" style="margin:8px 0 0;font-size:.84rem">Saved for ${esc(p.name)} and ${esc(sp === S.me ? 'you' : S.people[sp].name)}.</p>` : '';
+  const hint = k === 'anniversary' && sp ? `<p class="hint-line" style="margin:8px 0 0;font-size:.8125rem">Saved for ${esc(p.name)} and ${esc(sp === S.me ? 'you' : S.people[sp].name)}.</p>` : '';
   return `<div class="qlike">
     ${k !== 'birthday' ? `<div class="qrow" style="grid-template-columns:1fr"><input id="qdTitle" value="${k === 'anniversary' ? 'Wedding anniversary' : ''}" placeholder="${k === 'anniversary' ? 'Wedding anniversary' : 'e.g. First day at work'}" aria-label="What is it"></div>` : ''}<div id="qdWhen">${dateField('id="qdDate"', '', k === 'birthday' ? 'Birthday' : 'Date')}</div>
-    ${k !== 'birthday' ? `<label class="switch" style="margin-top:10px;font-size:.9rem">Remember every year<input type="checkbox" id="qdYearly" ${k === 'anniversary' ? 'checked' : ''}></label>` : ''}${hint}
+    ${k !== 'birthday' ? `<label class="switch" style="margin-top:10px;font-size:.875rem">Remember every year<input type="checkbox" id="qdYearly" ${k === 'anniversary' ? 'checked' : ''}></label>` : ''}${hint}
     <div class="qbtns"><button class="btn-s p" data-act="qd-save">Save</button><button class="btn-s" data-act="qd-cancel">Cancel</button>${k !== 'birthday' ? `<button class="btn-s" data-act="event-new" data-id="${esc(id)}">More options</button>` : ''}</div></div>`;
 }
 function qdSave() {
@@ -169,7 +169,7 @@ function ppickList(dd) {
   const list = Object.values(S.people).filter(p => p.id !== ex).sort((a, b) => (a.id === S.me ? -1 : b.id === S.me ? 1 : a.name.localeCompare(b.name)))
     .filter(p => { if (!q) return true; const k = kinOf(p.id); return [p.name, p.tamilName, p.nickname, k.tl, k.ta, k.en, p.id === S.me ? 'me' : ''].some(x => x && String(x).toLowerCase().includes(q)); });
   dd.querySelector('.ppick-list').innerHTML = list.length ? list.slice(0, 60).map(p => `<button type="button" class="ppick-opt${p.id === cur0 ? ' on' : ''}" role="option" aria-selected="${p.id === cur0}" data-act="ppick-choose" data-id="${esc(p.id)}">${avatar(p, 'sm')}<span class="tx"><b>${esc(p.id === S.me ? 'Me (' + p.name + ')' : p.name)}</b><small>${p.id === S.me ? '' : termLine(kinOf(p.id))}</small></span></button>`).join('')
-    : `<p class="muted" style="margin:8px 10px;font-size:.88rem">No one matches.</p>`;
+    : `<p class="muted" style="margin:8px 10px;font-size:.875rem">No one matches.</p>`;
 }
 function ppickClose() { document.querySelectorAll('.ppick-dd:not([hidden])').forEach(dd => { dd.hidden = true; dd.parentElement.querySelector('.ppick-btn').setAttribute('aria-expanded', 'false'); }); }
 document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('.ppick')) ppickClose(); }, true);
@@ -190,7 +190,7 @@ function qrelPanel(id, to) {
   return `<div class="qlike">
     <div class="relto" style="margin:0 0 10px;flex-wrap:wrap"><span>${id === S.me ? 'You are the' : esc(p.name) + ' is the'} … of</span>${personPicker('qrelTo', to, id, 'Of whom')}</div>
     <div class="relgrid" id="qrelgrid">${qrelChips(to)}</div>
-    <p class="hint-line" style="margin:8px 0 0;font-size:.84rem">Each tap saves straight away. Pick another person above to add more.</p>
+    <p class="hint-line" style="margin:8px 0 0;font-size:.8125rem">Each tap saves straight away. Pick another person above to add more.</p>
     <div class="qbtns"><button class="btn-s p" data-act="qrel-close">Done</button></div></div>`;
 }
 function qrelChips(to) {
@@ -284,7 +284,7 @@ function pgPerson(c) {
     ${likesCard(id)}
     ${docsCard(id)}
     ${relCard(id, c)}
-    ${near.length ? `<section class="card"><h3>${isMe ? 'Your' : esc(p.name) + '’s'} close family</h3><p class="muted" style="margin:-4px 0 10px;font-size:.88rem">What ${isMe ? 'you call' : esc(p.name) + ' calls'} them</p><div class="hs">${near.map(x => `<button class="ppl" data-act="person" data-id="${esc(x.o)}">${avatar(S.people[x.o])}<span class="nm">${esc(x.o === S.me ? 'You' : S.people[x.o].name)}</span>${termSmall(x.k)}${S.settings.lang === 'both' ? `<span class="rw">${esc(x.k.en)}</span>` : ''}</button>`).join('')}</div></section>` : ''}
+    ${near.length ? `<section class="card"><h3>${isMe ? 'Your' : esc(p.name) + '’s'} close family</h3><p class="muted" style="margin:-4px 0 10px;font-size:.875rem">What ${isMe ? 'you call' : esc(p.name) + ' calls'} them</p><div class="hs">${near.map(x => `<button class="ppl" data-act="person" data-id="${esc(x.o)}">${avatar(S.people[x.o])}<span class="nm">${esc(x.o === S.me ? 'You' : S.people[x.o].name)}</span>${termSmall(x.k)}${S.settings.lang === 'both' ? `<span class="rw">${esc(x.k.en)}</span>` : ''}</button>`).join('')}</div></section>` : ''}
     ${socialCard(id)}
     ${isMe ? '' : textCard(id, c, 'metHow', 'How you met', 'Where or how did you meet? e.g. at Arjun’s wedding')}
     ${textCard(id, c, 'notes', 'Notes', 'Anything to remember: kids’ names, a promise, their favourite temple…')}
@@ -342,7 +342,7 @@ function pgEdit(c) {
     <section class="who"><h3>Who are they?</h3>
       <div class="relto"><span>Related to</span>${personPicker('relTo', relTo, '', 'Related to')}</div>
       <div class="relgrid" id="relgrid">${relChips(relTo)}</div>
-      <p class="hint-line" style="margin:8px 0 0;font-size:.84rem">Tap every relationship that applies. To link them to someone else too, change “Related to” and tap again.</p>
+      <p class="hint-line" style="margin:8px 0 0;font-size:.8125rem">Tap every relationship that applies. To link them to someone else too, change “Related to” and tap again.</p>
       <div id="pending"></div>
       <p class="subh">Not family</p>
       <div class="relgrid" id="othergrid">${otherChips(relTo, preCircle)}</div>

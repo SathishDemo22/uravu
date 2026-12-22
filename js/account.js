@@ -90,7 +90,7 @@ function acctSignedIn(c) {
       <p class="muted" style="margin:0">Download everything as one file. You can restore it later from Settings. The file isn’t encrypted, so keep it somewhere safe.</p>
       <div class="qbtns"><button class="btn-s" data-act="backup">⬇ Download all my data</button></div>${privacyLink()}</section>
     <button class="plain-btn" data-act="acct-signout">Sign out</button>
-    <p class="hint-line" style="margin-top:8px;font-size:.84rem">This device keeps a copy of your family so Uravu opens quickly and works offline. Document details in it stay locked. Signing out erases the copy and forgets the vault PIN here.</p>
+    <p class="hint-line" style="margin-top:8px;font-size:.8125rem">This device keeps a copy of your family so Uravu opens quickly and works offline. Document details in it stay locked. Signing out erases the copy and forgets the vault PIN here.</p>
     ${del}`;
 }
 
@@ -109,7 +109,7 @@ function pgOldCopy(c) {
       : `<p class="pov-note" style="margin-top:12px">✓ Everything in it is already in your account.</p>`}
     <button class="plain-btn" data-act="old-download">⬇ Download the old copy as a file</button>
     <button class="plain-btn danger" data-act="old-remove">${left ? `Remove it anyway (${left} thing${left === 1 ? '' : 's'} will be lost)` : 'Remove the old copy from this device'}</button>
-    <p class="hint-line" style="margin-top:8px;font-size:.84rem">Removing it deletes only this device’s old copy. Your account isn’t touched.</p>`;
+    <p class="hint-line" style="margin-top:8px;font-size:.8125rem">Removing it deletes only this device’s old copy. Your account isn’t touched.</p>`;
 }
 
 /* ---------- actions ---------- */

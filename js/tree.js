@@ -90,7 +90,7 @@ function treeFindList() {
   const hits = nodes.map(id => ({ p: S.people[id], id })).filter(({ p, id }) => { if (!q) return true; return [p.name, p.tamilName, p.nickname].some(v => v && v.toLowerCase().includes(q)) || [...n2t(id)].some(v => v && String(v).toLowerCase().includes(q)); })
     .sort((a, b) => a.p.name.localeCompare(b.p.name)).slice(0, 30);
   box.querySelector('.tfind-list').innerHTML = hits.length ? hits.map(({ p, id }) => `<button class="ppick-opt" data-act="tree-goto" data-id="${esc(id)}">${avatar(p, 'sm')}<span class="tx"><b>${esc(p.name)}</b><small>${esc(n2t(id)[0])}</small></span></button>`).join('')
-    : `<p class="muted" style="margin:8px 10px;font-size:.88rem">No one in this tree matches. Try “Everyone” above.</p>`;
+    : `<p class="muted" style="margin:8px 10px;font-size:.875rem">No one in this tree matches. Try “Everyone” above.</p>`;
 }
 // the term shown on this person's box in the current tree
 const n2t = id => { const n = document.querySelector(`.tnode[data-id="${id}"] .t`); return [n ? n.textContent : '', n ? n.closest('.tnode').title : '']; };
@@ -136,14 +136,14 @@ async function treePng() {
       }
     }
   };
-  const TAMIL_FONT = "'Noto Serif Tamil','Noto Sans Tamil','Latha','Tamil Sangam MN',sans-serif", MAXW = TW - (TCOMPACT ? 12 : 18);
+  const FONT = v('--sans').replace(/"/g, "'"), MAXW = TW - (TCOMPACT ? 12 : 18);
   const textLines = (lines, cx, y0, size, attrs) => lines.map((l, i) => `<text x="${cx}" y="${y0 + i * size * 1.25}" text-anchor="middle" font-size="${size}" ${attrs}>${x(l)}</text>`).join('');
   const sideCol = { 'side-f':'#1E8C7E', 'side-m':'#C2477A', 'side-in':'#C98A12' };
   let body = '';
   tree.querySelectorAll('.tband').forEach(b => {
     const t = parseFloat(b.style.top) + top;
     body += `<rect x="0" y="${t}" width="${W}" height="${parseFloat(b.style.height)}" rx="20" fill="${v('--soft')}" fill-opacity=".7"/>`;
-    b.querySelectorAll('span').forEach(sp => { body += `<text x="${parseFloat(sp.style.left)}" y="${t + 18}" font-family="${TAMIL_FONT.replace(/"/g, '')}" font-weight="700" font-size="11.5" fill="${v('--muted')}">${x(sp.textContent)}</text>`; });
+    b.querySelectorAll('span').forEach(sp => { body += `<text x="${parseFloat(sp.style.left)}" y="${t + 18}" font-family="${FONT}" font-weight="600" font-size="11.5" fill="${v('--muted')}">${x(sp.textContent)}</text>`; });
   });
   tree.querySelectorAll('svg path').forEach(p => {
     const d = p.getAttribute('d'); if (!d) return;
@@ -157,16 +157,16 @@ async function treePng() {
     if (side) body += `<path d="M${l + 9} ${t + 1.5}H${l + TW - 9}" stroke="${sideCol[side]}" stroke-width="4" stroke-linecap="round"/>`;
     const R = TCOMPACT ? 16 : 20, cx = l + TW / 2, cy = t + (TCOMPACT ? 22 : 28);
     if (p.photo) body += `<clipPath id="c${n.dataset.id}"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath><image href="${p.photo}" x="${cx - R}" y="${cy - R}" width="${2 * R}" height="${2 * R}" clip-path="url(#c${n.dataset.id})" preserveAspectRatio="xMidYMid slice"/>`;
-    else body += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${hue(p.id)}" fill-opacity=".15"/><text x="${cx}" y="${cy + 5}" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${TCOMPACT ? 14 : 16}" fill="${hue(p.id)}">${x((p.name || '?')[0].toUpperCase())}</text>`;
-    const term = fit(n.querySelector('.t').textContent, TAMIL_FONT, 700, TCOMPACT ? [12, 11, 10] : [13, 11.5, 10.5], MAXW, 2);
-    const nm = fit(p.name, 'sans-serif', 600, TCOMPACT ? [11, 10, 9.5] : [12, 11, 10], MAXW, 2);
+    else body += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${hue(p.id)}" fill-opacity=".15"/><text x="${cx}" y="${cy + 5}" text-anchor="middle" font-family="${FONT}" font-weight="600" font-size="${TCOMPACT ? 14 : 16}" fill="${hue(p.id)}">${x((p.name || '?')[0].toUpperCase())}</text>`;
+    const term = fit(n.querySelector('.t').textContent, FONT, 600, TCOMPACT ? [12, 11, 10] : [13, 11.5, 10.5], MAXW, 2);
+    const nm = fit(p.name, FONT, 600, TCOMPACT ? [11, 10, 9.5] : [12, 11, 10], MAXW, 2);
     const termY = t + (TCOMPACT ? 52 : 68), nameY = termY + term.lines.length * term.size * 1.25 + 4;
-    body += textLines(term.lines, cx, termY, term.size, `font-family="${TAMIL_FONT.replace(/"/g, '')}" font-weight="700" fill="${ego ? v('--primary') : v('--tamil')}"`);
-    body += textLines(nm.lines, cx, nameY, nm.size, `font-family="sans-serif" font-weight="600" fill="${v('--ink')}"`);
+    body += textLines(term.lines, cx, termY, term.size, `font-family="${FONT}" font-weight="600" fill="${ego ? v('--primary') : v('--tamil')}"`);
+    body += textLines(nm.lines, cx, nameY, nm.size, `font-family="${FONT}" font-weight="600" fill="${v('--ink')}"`);
   });
   const who = cur().pov && S.people[cur().pov] ? cur().pov : S.me;   // the person whose view is on screen
   const title = S.people[who].name + '’s family  ·  Uravu';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * sc2}" height="${H * sc2}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="${v('--bg')}"/><text x="16" y="34" font-family="sans-serif" font-weight="700" font-size="18" fill="${v('--ink')}">${x(title)}</text>${body}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * sc2}" height="${H * sc2}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="${v('--bg')}"/><text x="16" y="34" font-family="${FONT}" font-weight="600" font-size="18" fill="${v('--ink')}">${x(title)}</text>${body}</svg>`;
   try {
     const img = new Image();
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });

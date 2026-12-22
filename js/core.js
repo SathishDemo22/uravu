@@ -51,7 +51,7 @@ function valueField(cat, val) {
 function showPick(inp) {
   const dd = inp.nextElementSibling, m = pickMatches(inp.dataset.pick, inp.value);
   dd.innerHTML = m.length ? m.map(o => `<button type="button" class="pko" role="option" data-v="${esc(pickValue(o))}"><span class="ta">${esc(o[0])}</span> ${esc(o[1])}${o[2] ? ` <span class="muted">${esc(o[2])}</span>` : ''}</button>`).join('')
-    : `<p class="muted" style="margin:6px 10px;font-size:.88rem">No match. What you typed will be saved as it is.</p>`;
+    : `<p class="muted" style="margin:6px 10px;font-size:.875rem">No match. What you typed will be saved as it is.</p>`;
   dd.hidden = false; inp.setAttribute('aria-expanded', 'true');
 }
 function hidePick(inp) { const dd = inp.nextElementSibling; if (dd) dd.hidden = true; inp.setAttribute('aria-expanded', 'false'); }
