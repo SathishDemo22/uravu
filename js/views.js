@@ -55,7 +55,13 @@ const bar = (title, right = '') => inSheet
   ? `<header class="bar sheet-bar"><h1>${title}</h1>${right}<button class="icon-btn" data-act="back" aria-label="Close">${ICON.x}</button></header>`
   : ui.stack.length === 1 ? `<header class="bar top"><h1>${title}</h1>${right}</header>`
   : `<header class="bar"><button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><h1>${title}</h1>${right}</header>`;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); t.classList.toggle('long', msg.length > 44); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), Math.max(2200, msg.length * 60)); }
+// withUndo: the message stays 8 seconds with an Undo button. A new message takes its place, and the earlier one can't be undone after that.
+function toast(msg, withUndo) {
+  undoDone();
+  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${withUndo ? '<button data-act="undo">Undo</button>' : ''}`;
+  t.classList.add('show'); t.classList.toggle('long', !withUndo && msg.length > 44); t.classList.toggle('has-undo', !!withUndo); clearTimeout(toast.h);
+  toast.h = setTimeout(() => { t.classList.remove('show'); undoDone(); }, withUndo ? UNDO_MS : Math.max(2200, msg.length * 60));
+}
 function circlePeople(c) {
   const list = Object.values(S.people).filter(p => p.id !== S.me && ((p.circle === c && (c === 'family' || knownDirectly(p.id))) || (c !== 'family' && (p.also || []).includes(c))));
   if (c === 'family') return list.sort((a, b) => { const ka = kinOf(a.id), kb = kinOf(b.id); return (kb.gen ?? -9) - (ka.gen ?? -9) || (ka.tk || []).join('.').localeCompare((kb.tk || []).join('.')) || a.name.localeCompare(b.name); });

@@ -387,6 +387,17 @@ const IDB = (() => {
     all: async () => { const db = await open(); return new Promise((res, rej) => { const out = {}, t = db.transaction('photos'), c = t.objectStore('photos').openCursor(); c.onsuccess = () => { const k = c.result; if (k) { out[k.key] = k.value; k.continue(); } }; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); },
   };
 })();
+// Files of something just deleted wait until Undo is gone. The list is saved, so closing the app in between doesn't leave them behind.
+const DEL_KEY = 'uravu.del';
+const delList = () => { try { return JSON.parse(localStorage.getItem(DEL_KEY)) || []; } catch (e) { return []; } };
+const delListSet = l => { try { if (l.length) localStorage.setItem(DEL_KEY, JSON.stringify(l)); else localStorage.removeItem(DEL_KEY); } catch (e) {} };
+Object.assign(IDB, {
+  hold(pids) { delListSet([...delList(), ...pids]); },
+  unhold(pids) { delListSet(delList().filter(p => !pids.includes(p))); },
+  async release(pids) { for (const p of pids) await IDB.del(p); IDB.unhold(pids); },
+  // when the app opens: files left from last time, unless a document still uses them
+  async sweep() { const l = delList(), used = new Set((S.docs || []).flatMap(d => d.photos || [])); if (l.length) { await IDB.release(l.filter(p => !used.has(p))); IDB.unhold(l); } },
+});
 function hydratePhotos() { document.querySelectorAll('img[data-photo]:not([src])').forEach(img => { IDB.get(img.dataset.photo).then(v => { if (v) img.src = v; else img.alt = 'Photo not on this device'; }).catch(() => { img.alt = navigator.onLine ? 'Photo not available' : 'Needs internet to open'; }); }); }
 function readDocPhoto(file) {
   if (!file) return;

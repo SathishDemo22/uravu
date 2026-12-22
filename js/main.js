@@ -25,7 +25,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   document.addEventListener('visibilitychange', () => {
     if (!swReg) return;
     if (document.visibilityState === 'visible') { swReg.update().catch(() => {}); return; }
-    if (swReg.waiting && !isForm(cur()) && !isSheet(cur()) && !document.querySelector('#app input:not([type=search]), #app textarea')) { swapping = true; swReg.waiting.postMessage('take-over'); }
+    if (swReg.waiting && !undoState && !isForm(cur()) && !isSheet(cur()) && !document.querySelector('#app input:not([type=search]), #app textarea')) { swapping = true; swReg.waiting.postMessage('take-over'); }
   });
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (swapping) { swapping = false; location.reload(); } });
 }
@@ -37,4 +37,5 @@ load();
 if (history.state && typeof history.state.d === 'number') histDepth = history.state.d;
 else { histDepth = 0; history.replaceState({ d: 0 }, '', urlAt(0)); }   // a fresh open: Home is the first step back
 render();
+if (!cloudConfigured()) IDB.sweep().catch(() => {});
 cloudInit();   // signed in: connect and sync in the background (never holds up opening the app)

@@ -339,10 +339,52 @@ function arm(btn, label, fn) {
   const old = btn.innerHTML; btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = label;
   setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.classList.remove('armed'); btn.innerHTML = old; } }, 3500);
 }
+/* ---------- Undo for deletes ---------- */
+// removeIt makes the change, saves and redraws, then offers Undo. Undo puts back only the rows and fields this change
+// touched, so anything edited in the meantime, here or on another phone, stays. Document files are kept until Undo is gone.
+const UNDO_MS = 8000;
+let undoState = null;
+function removeIt(change, draw, msg, files = []) {
+  undoDone(); ensureIds(S);
+  const was = structuredClone(S), before = toRows(was);
+  change(); save();
+  const after = structuredClone(toRows(S)), rows = [];
+  for (const [k, r] of before) { const now = after.get(k); if (!now || rowHash(now.data) !== rowHash(r.data)) rows.push([k, r, now]); }
+  draw();
+  if (!rows.length) return;   // offline with nowhere to keep it: save() already put it back and said so
+  if (files.length) IDB.hold(files);
+  toast(typeof msg === 'function' ? msg() : msg, true);
+  undoState = { was, rows, files, uid: cloud.user?.uid, key: !!cloud.key };
+}
+function undoNow() {
+  const u = undoState; if (!u) return;
+  if (u.uid !== cloud.user?.uid || (u.key && !cloud.key) || readOnly()) { toast(readOnly() ? 'You’re offline. That can’t be undone now.' : 'That can’t be undone any more.'); return; }
+  undoState = null;
+  const m = toRows(S);
+  for (const [k, old, left] of u.rows) {
+    const now = m.get(k);
+    if (!left) { if (!now) m.set(k, old); continue; }
+    if (!now) continue;   // deleted since, on another phone
+    const data = Object.assign({}, now.data);
+    for (const f of new Set([...Object.keys(old.data), ...Object.keys(left.data)])) {
+      if (stable({ v: old.data[f] }) === stable({ v: left.data[f] }) || stable({ v: now.data[f] }) !== stable({ v: left.data[f] })) continue;   // not touched, or edited since
+      if (f in old.data) data[f] = old.data[f]; else delete data[f];
+    }
+    m.set(k, Object.assign({}, now, { data }));
+  }
+  S = finishData(fromRows(m, u.was));   // u.was gives everything its old place in the lists
+  S.edges = S.edges.filter(e => [e.child, e.parent, e.a, e.b].every(x => !x || S.people[x]));   // the other person may be gone since
+  if (u.files.length) IDB.unhold(u.files);
+  save(); if (canDraw()) rerender();   // under an open form the page is redrawn when the form closes
+  toast('Undone');
+}
+// Undo is no longer offered: now the files really go
+function undoDone() { const u = undoState; undoState = null; return u && u.files.length ? IDB.release(u.files).catch(() => {}) : Promise.resolve(); }
 function pressOnly(btn, sel) { btn.closest('.relgrid, .chips, .seg')?.parentElement.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', 'false')); }
 
 const H = {
   back: () => back(),
+  undo: () => undoNow(),
   // Tapping the open tab again: first back to its first page, then up to the top
   'tab-go': id => {
     if (ui.stack[0].p !== id) { openTab(id); return; }
@@ -372,7 +414,7 @@ const H = {
   'func-edit': id => push('funcedit', { id }),
   'func-tpl': (id, a) => { $('#f-kind').value = id; document.querySelectorAll('[data-act="func-tpl"]').forEach(b => b.setAttribute('aria-pressed', String(b === a))); const t = $('#ff [name="title"]'); if (!t.value.trim() || FUNC_TPL.some(x => x[0] === t.value.trim())) t.value = id === 'Other function' ? '' : id; t.focus(); },
   'func-save': () => saveFunc(),
-  'func-del': (id, a) => arm(a, 'Tap again to delete', () => { S.funcs = S.funcs.filter(f => f.id !== id); save(); render(); toast('Function deleted'); }),
+  'func-del': (id, a) => arm(a, 'Tap again to delete', () => removeIt(() => { S.funcs = S.funcs.filter(f => f.id !== id); }, render, 'Function deleted')),
   'func-add': id => push('funcadd', { id }),
   'func-txt': id => {
     const f = S.funcs.find(x => x.id === id);
@@ -400,21 +442,21 @@ const H = {
   'miss-skip': id => { const f = S.funcs.find(x => x.id === cur().id); f.skip = [...(f.skip || []), id]; save(); rerender(); },
   'miss-all': () => { const f = S.funcs.find(x => x.id === cur().id), ms = funcMissed(f); ms.forEach(m => f.guests.push({ id: uid(), pid: m.p.id, invited: false, count: 1 })); save(); rerender(); toast(`${ms.length} added to the list`); },
   'miss-more': () => { cur().missAll = true; rerender(); },
-  'g-rm': (id, a) => arm(a, 'Tap again', () => { const [f] = funcGuest(id); f.guests = f.guests.filter(g => g.id !== id); cur().open = null; save(); rerender(); toast('Removed from the list'); }),
+  'g-rm': (id, a) => arm(a, 'Tap again', () => removeIt(() => { const [f] = funcGuest(id); f.guests = f.guests.filter(g => g.id !== id); cur().open = null; }, rerender, 'Removed from the list')),
   doc: id => push('doc', { id }),
   'doc-new': id => push('docedit', { id: '', owner: id || S.me }),
   'doc-type': id => { const c = cur(); ui.stack.pop(); push('docedit', { id: '', owner: c.owner, type: id }); },
   'doc-edit': id => push('docedit', { id }),
   'doc-save': () => saveDoc(),
   'doc-reveal': () => { cur().reveal = !cur().reveal; rerender(); },
-  'doc-del': (id, a) => arm(a, 'Tap again to delete', () => { const d = S.docs.find(x => x.id === id); (d.photos || []).forEach(p => IDB.del(p).catch(() => {})); S.docs = S.docs.filter(x => x.id !== id); save(); render(); toast('Document deleted'); }),
+  'doc-del': (id, a) => arm(a, 'Tap again to delete', () => removeIt(() => { S.docs = S.docs.filter(x => x.id !== id); }, render, 'Document deleted', S.docs.find(x => x.id === id).photos)),
   'term-new': id => push('term', { doc: id, term: '' }),
   'term-edit': id => push('term', { doc: cur().id, term: id }),
   'term-save': () => saveTerm(),
-  'term-del': (id, a) => arm(a, 'Tap again to delete', () => { const d = S.docs.find(x => x.id === cur().doc); d.terms = d.terms.filter(x => x.id !== id); save(); ui.stack.pop(); render(); toast('Deleted'); }),
+  'term-del': (id, a) => arm(a, 'Tap again to delete', () => removeIt(() => { const d = S.docs.find(x => x.id === cur().doc); d.terms = d.terms.filter(x => x.id !== id); }, () => { ui.stack.pop(); render(); }, 'Year deleted')),
   'photo-view': id => { cur().view = id; rerender(); },
   'photo-close': () => { delete cur().view; rerender(); },
-  'photo-del': (id, a) => arm(a, 'Tap again to delete', () => { const d = S.docs.find(x => x.id === cur().id); d.photos = d.photos.filter(p => p !== id); IDB.del(id).catch(() => {}); delete cur().view; save(); rerender(); toast('Photo deleted'); }),
+  'photo-del': (id, a) => arm(a, 'Tap again to delete', () => removeIt(() => { const d = S.docs.find(x => x.id === cur().id); d.photos = d.photos.filter(p => p !== id); delete cur().view; }, rerender, 'Photo deleted', [id])),
   'ppick-open': (hid, a) => {
     const dd = a.parentElement.querySelector('.ppick-dd'), open = dd.hidden; ppickClose();
     if (!open) return;
@@ -438,14 +480,14 @@ const H = {
   'qf-open': id => { const c = cur(); delete c.qh; c.qf = id; rerender(); const t = $('#qfIn'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } },
   'qf-cancel': () => { delete cur().qf; rerender(); },
   'qf-save': () => qfSave(),
-  'dob-clear': (id, a) => arm(a, 'Tap again to remove', () => { S.people[id].dob = ''; delete cur().qf; save(); rerender(); toast('Birthday removed'); }),
+  'dob-clear': (id, a) => arm(a, 'Tap again to remove', () => removeIt(() => { S.people[id].dob = ''; delete cur().qf; }, rerender, 'Birthday removed')),
   'contact-pick': () => pickContact(),
   'contact-tel': id => contactTel(id),
   'import-pick': () => importPick(),
   'imp-all': () => impAll(),
   'imp-save': () => impSave(),
   'set-relage': (id, a) => { S.people[id].relAge = a.dataset.v; save(); rerender(); },
-  'photo-clear': (id, a) => arm(a, 'Tap again to remove', () => { S.people[id].photo = ''; delete cur().qh; save(); rerender(); toast('Photo removed'); }),
+  'photo-clear': (id, a) => arm(a, 'Tap again to remove', () => removeIt(() => { S.people[id].photo = ''; delete cur().qh; }, rerender, 'Photo removed')),
   'moi-add': () => { cur().add = 'got'; rerender(); $('#mnPerson')?.focus(); },
   'moi-cancel': () => { delete cur().add; rerender(); },
   'moi-mode': (id, a) => { cur().add = id; a.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === a))); $('#mnGot').hidden = id !== 'got'; $('#mnGave').hidden = id !== 'gave'; },
@@ -461,7 +503,7 @@ const H = {
     } else { S.given = S.given || []; S.given.push({ id: uid(), pid, title: $('#mnTitle').value.trim() || 'Their function', on: $('#mnDate').value, amount: amt }); }
     delete cur().add; save(); rerender(); toast('Moi saved');
   },
-  'mg-clear': (fid, a) => arm(a, '✕', () => { const f = (S.funcs || []).find(x => x.id === fid), g = f && (f.guests || []).find(x => x.pid === cur().id); if (g) { delete g.moi; save(); } rerender(); toast('Moi deleted. They stay on the guest list.'); }),
+  'mg-clear': (fid, a) => arm(a, '✕', () => removeIt(() => { const f = (S.funcs || []).find(x => x.id === fid), g = f && (f.guests || []).find(x => x.pid === cur().id); if (g) delete g.moi; }, rerender, 'Moi deleted. They stay on the guest list.')),
   'mg-open': id => { cur().mg = id || 'gave'; rerender(); ($('#mgTitle') || $('#mgFunc'))?.focus(); },
   'mg-got-save': () => {
     const pid = cur().id, f = S.funcs.find(x => x.id === $('#mgFunc').value), amt = $('#mgAmt').value.replace(/[^\d.]/g, ''); if (!f) return;
@@ -477,7 +519,7 @@ const H = {
     S.given = S.given || []; S.given.push({ id: uid(), pid: cur().id, title: $('#mgTitle').value.trim() || 'Their function', on: $('#mgDate').value, amount: amt });
     delete cur().mg; save(); rerender(); toast('Moi saved');
   },
-  'mg-del': (id, a) => arm(a, '✕', () => { S.given = (S.given || []).filter(x => x.id !== id); save(); rerender(); toast('Entry deleted'); }),
+  'mg-del': (id, a) => arm(a, '✕', () => removeIt(() => { S.given = (S.given || []).filter(x => x.id !== id); }, rerender, 'Entry deleted')),
   'qd-open': id => { cur().qd = id; rerender(); ($('#qdTitle') && !$('#qdTitle').value ? $('#qdTitle') : $('#qdDate'))?.focus(); },
   'qd-cancel': () => { delete cur().qd; rerender(); },
   'qd-save': () => qdSave(),
@@ -500,13 +542,13 @@ const H = {
   'qrel-pick': id => qrelPick(id),
   'rel-rm': (eid, a) => {
     const grp = linkGroup(eid), n = grp.length;
-    arm(a, n > 1 ? `Remove ${n} links` : 'Remove', () => { removeLinks(grp); save(); rerender(); toast(n > 1 ? `Removed, plus ${n - 1} link${n > 2 ? 's' : ''} added with it` : 'Link removed'); });
+    arm(a, n > 1 ? `Remove ${n} links` : 'Remove', () => removeIt(() => removeLinks(grp), rerender, n > 1 ? `Removed, plus ${n - 1} link${n > 2 ? 's' : ''} added with it` : 'Link removed'));
   },
   'qlike-open': id => qlikeOpen(id, '', -1),
   'qlike-edit': id => { const l = S.people[cur().id].likes[Number(id)]; if (l) qlikeOpen(l.cat, l.val, Number(id)); },
   'qlike-cancel': () => { $('#qlike').innerHTML = ''; $('#qlikeChips').hidden = false; },
   'qlike-save': () => qlikeSave(),
-  'qlike-del': id => { S.people[cur().id].likes.splice(Number(id), 1); save(); qlikeRefresh('Removed'); },
+  'qlike-del': id => removeIt(() => { S.people[cur().id].likes.splice(Number(id), 1); }, () => qlikeRefresh(), 'Removed'),
   'set-dead': (id, a) => {
     const p = S.people[id]; p.dead = a.dataset.v === '1'; if (!p.dead) p.dod = '';
     const n = p.dead ? dropFromGuests(id) : 0; save();
@@ -564,21 +606,23 @@ const H = {
   'like-rm': (id, a) => a.closest('.like-row').remove(),
   'save-person': () => savePerson(),
   'del-person': (id, a) => arm(a, (() => { const n = unlinkedIfDeleted(id).length; return n ? `Tap again. ${n} ${n === 1 ? 'person' : 'people'} will lose their link` : 'Tap again to delete'; })(), () => {
-    const before = reachMe(null), dname = S.people[id].name;
-    const viaOnly = S.edges.filter(e => e.type === 'social' && e.a === id).map(e => e.b);
-    S.edges = S.edges.filter(e => ![e.child, e.parent, e.a, e.b].includes(id));
-    S.blocked = (S.blocked || []).filter(k => !k.split('|').includes(id));
-    for (const o of viaOnly) { const q = S.people[o]; if (q && !allLinks(o).length) { q.circle = 'acquaintance'; if (!q.metHow) q.metHow = `Met through ${dname}`; } }
-    const nowReach = reachMe(null), lost = [...before].filter(x => x !== id && S.people[x] && !nowReach.has(x));
-    if (lost.length) setTimeout(() => toast(`${lost.length} ${lost.length === 1 ? 'person is' : 'people are'} no longer linked. Find them under People.`), 2300);
-    S.events.forEach(e => { e.people = e.people.filter(x => x !== id); });
-    S.events = S.events.filter(e => e.people.length);
-    (S.funcs || []).forEach(f => f.guests.forEach(g => { if (g.pid === id) { g.name = S.people[id].name; g.pid = ''; } }));
-    const gone = (S.docs || []).filter(d => d.owner === id); gone.forEach(d => (d.photos || []).forEach(p => IDB.del(p).catch(() => {}))); S.docs = (S.docs || []).filter(d => d.owner !== id);
-    const n = S.people[id].name; delete S.people[id]; save(); render(); window.scrollTo(0, cur().y || 0); toast(`Deleted ${n}`);
+    const dname = S.people[id].name, before = reachMe(null); let lost = [];
+    const files = (S.docs || []).filter(d => d.owner === id).flatMap(d => d.photos || []);
+    removeIt(() => {
+      const viaOnly = S.edges.filter(e => e.type === 'social' && e.a === id).map(e => e.b);
+      S.edges = S.edges.filter(e => ![e.child, e.parent, e.a, e.b].includes(id));
+      S.blocked = (S.blocked || []).filter(k => !k.split('|').includes(id));
+      for (const o of viaOnly) { const q = S.people[o]; if (q && !allLinks(o).length) { q.circle = 'acquaintance'; if (!q.metHow) q.metHow = `Met through ${dname}`; } }
+      const nowReach = reachMe(null); lost = [...before].filter(x => x !== id && S.people[x] && !nowReach.has(x));
+      S.events.forEach(e => { e.people = e.people.filter(x => x !== id); });
+      S.events = S.events.filter(e => e.people.length);
+      (S.funcs || []).forEach(f => f.guests.forEach(g => { if (g.pid === id) { g.name = S.people[id].name; g.pid = ''; } }));
+      S.docs = (S.docs || []).filter(d => d.owner !== id);
+      delete S.people[id];
+    }, () => { render(); window.scrollTo(0, cur().y || 0); }, () => `Deleted ${dname}.` + (lost.length ? ` ${lost.length} ${lost.length === 1 ? 'person is' : 'people are'} no longer linked. Find them under People.` : ''), files);
   }),
   'save-event': () => saveEvent(),
-  'del-event': (id, a) => arm(a, 'Tap again to delete', () => { S.events = S.events.filter(e => e.id !== id); save(); render(); toast('Date deleted'); }),
+  'del-event': (id, a) => arm(a, 'Tap again to delete', () => removeIt(() => { S.events = S.events.filter(e => e.id !== id); }, render, 'Date deleted')),
   lang: id => { S.settings.lang = id; save(); render(); },
   'my-gender': id => { S.people[S.me].gender = id; save(); render(); toast('Saved'); },
   'reset-demo': (id, a) => arm(a, 'Tap again to replace everything', () => { S = demo(); save(); ui = { stack: [{ p: 'home' }], q: '' }; render(); toast('Sample family loaded'); }),
