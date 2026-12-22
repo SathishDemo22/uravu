@@ -71,33 +71,53 @@ function pgHome() {
 function homeBody() {
   if (ui.q.trim()) return `${aiAvailable !== false ? `<button class="askrow" data-act="ask-q">${ICON.spark}<span>Ask Uravu: “${esc(ui.q.trim())}”</span></button>` : ''}<div class="rows" style="margin-top:6px">${resultsHTML(ui.q)}</div>`;
   const b = badges();
-  const tile = (id, ic, l, n, hint) => `<button data-act="go" data-id="${id}"${n ? ` aria-label="${l}, ${n} ${hint}"` : ''}><span class="ic">${ic}${n ? `<span class="dot" aria-hidden="true">${n}</span>` : ''}</span>${l}</button>`;
-  let h = `<div class="qa">${tile('dates', ICON.cake, 'Dates', b.today, 'today')}${tile('docs', ICON.doc, 'Documents', b.dues, 'due')}${tile('moi', ICON.rupee, 'Moi')}${tile('connect', ICON.link, 'Connected')}</div>`;
-  if (installEvt) h += installRow();
+  const tile = (id, ic, l, n, hint) => `<button data-act="go" data-id="${id}"${n ? ` aria-label="${l}, ${n} ${hint}"` : ''}><span class="ic soft">${ic}${n ? `<span class="dot" aria-hidden="true">${n}</span>` : ''}</span>${l}</button>`;
+  let h = comingUp();
+  h += `<div class="qa">${tile('dates', ICON.cake, 'Dates', b.today, 'today')}${tile('docs', ICON.doc, 'Documents', b.dues, 'due')}${tile('moi', ICON.rupee, 'Moi')}${tile('connect', ICON.link, 'Connected')}</div>`;
+  h += homeNote();
   if (aiAvailable !== false) h += `<button class="askbar" data-act="go" data-id="ask">${ICON.spark}<span><b>Ask Uravu</b><small>“What does Amma like?” “Whose birthday is next?”</small></span></button>`;
-  if (cloud.user) {   // online: the account is the copy; only nudge about the vault and an old copy on this device
-    if (docsWaiting()) h += `<button class="pov-note" data-act="go" data-id="account" style="display:block;width:100%;text-align:left;margin-top:12px">🔒 ${cloud.vault ? 'Documents are locked on this device.' : 'Documents need a vault PIN.'} <b style="color:var(--primary)">${cloud.vault ? 'Enter vault PIN' : 'Set a vault PIN'}</b></button>`;
-    if (cloud.old) h += `<button class="pov-note" data-act="go" data-id="oldcopy" style="display:block;width:100%;text-align:left;margin-top:12px">📦 An old copy is still saved on this device. <b style="color:var(--primary)">Check it</b></button>`;
-  }
-  else if (needsBackup()) h += `<button class="pov-note" data-act="go" data-id="settings" style="display:block;width:100%;text-align:left;margin-top:12px">💾 Saved only on this phone. <b style="color:var(--primary)">Back up now</b></button>`;
-  const missingG = noGender().length;
-  if (missingG) h += `<button class="pov-note" data-act="go" data-id="genders" style="display:block;width:100%;text-align:left;margin-top:12px">${missingG} without gender, so some Tamil words may be wrong. <b style="color:var(--primary)">Fix</b></button>`;
-  const up = upcoming().filter(x => x.days <= 30);
-  h += `<div class="sh"><h2>Coming up</h2><button data-act="go" data-id="dates">See all</button></div>`;
-  h += up.length ? `<div class="hs">${up.map(upCard).join('')}</div>` : `<p class="empty">No birthdays or anniversaries in the next 30 days.</p>`;
-  const soonF = (S.funcs || []).filter(f => f.on && daysUntil(f.on) >= 0 && daysUntil(f.on) <= 60).sort((a, b) => a.on.localeCompare(b.on));
-  if (soonF.length) h += `<div class="sh"><h2>Your functions<span class="sub ta">விழாக்கள்</span></h2><button data-act="go" data-id="funcs">See all</button></div><div class="hs">${soonF.map(f => { const st = funcStats(f), dd = daysUntil(f.on); return `<button class="up${dd <= 14 ? ' soon' : ''}" data-act="func" data-id="${esc(f.id)}"><span class="avs"><span class="docic lg">${funcIcon(f)}</span></span><span class="when">${dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : 'In ' + dd + ' days'}</span><span class="nm">${esc(f.title)}</span><span class="what">${st.inv} of ${st.n} invited${st.yes ? ', ' + st.yes + ' coming' : ''}</span></button>`; }).join('')}</div>`;
-  const dues = allDues().filter(x => x.days <= 60);
-  if (dues.length) h += `<div class="sh"><h2>Renewals due<span class="sub ta">புதுப்பிக்க</span></h2><button data-act="go" data-id="docs">See all</button></div><div class="hs">${dues.map(dueCard).join('')}</div>`;
   for (const [c, label, ta] of CIRCLES) {
     const list = circlePeople(c), many = list.length > 8;
+    if (!list.length && c !== 'family') continue;   // an empty group stays off Home; ＋ adds people to it
     h += `<div class="sh"><h2>${label}<span class="sub ta">${ta}</span></h2>${many ? `<button data-act="go" data-id="people" data-f="${c}">See all ${list.length}</button>` : ''}</div>`;
-    h += `<div class="grid">${(many ? list.slice(0, 7) : list).map(p => pplItem(p, c === 'family' ? 0 : groupOf(p.id).length)).join('')}`;
-    if (many) h += `<button class="ppl" data-act="go" data-id="people" data-f="${c}"><span class="av more">${ICON.more}</span><span class="nm">More</span></button>`;
-    else h += `<button class="ppl" data-act="new" data-id="" data-circle="${c}"><span class="av add">${ICON.plus}</span><span class="nm">Add</span></button>`;
+    h += `<div class="grid">${(many ? list.slice(0, 8) : list).map(p => pplItem(p, c === 'family' ? 0 : groupOf(p.id).length)).join('')}`;
+    if (!many) h += `<button class="ppl" data-act="new" data-id="" data-circle="${c}"><span class="av add">${ICON.plus}</span><span class="nm">Add</span></button>`;
     h += `</div>`;
   }
   return h;
+}
+// One list of everything that needs you soon: birthdays and other dates, your functions, and renewals. The nearest 4 show first.
+const HOME_ROWS = 4;
+function comingUp() {
+  const row = (days, soon, act, id, pic, t1, t2, when) => ({ days, html: `<button class="r${soon ? ' soon' : ''}" ${act} data-id="${esc(id)}"><span class="pic">${pic}</span><span class="tx"><span class="t1">${esc(t1)}</span><span class="t2">${esc(t2)}</span></span><span class="when">${when}</span></button>` });
+  const rows = upcoming().filter(x => x.days <= 30).map(upRow);
+  for (const f of S.funcs || []) {
+    const d = f.on ? daysUntil(f.on) : -1; if (d < 0 || d > 60) continue;
+    const st = funcStats(f);
+    rows.push(row(d, d <= 14, 'data-act="func"', f.id, `<span class="docic">${funcIcon(f)}</span>`, f.title, `${st.inv} of ${st.n} invited${st.yes ? ', ' + st.yes + ' coming' : ''}`, whenTxt(d)));
+  }
+  const dues = allDues().filter(x => x.days <= 60), late = dues.filter(x => x.days < 0);
+  // several overdue renewals share one row, so they never push today's birthday off the list
+  if (late.length > 1) rows.push(row(0.5, true, 'data-act="go" data-f="due"', 'docs', `<span class="docic">${ICON.doc}</span>`, `${late.length} renewals overdue`, [...new Set(late.map(x => dt(x.d).label))].join(', '), 'Overdue'));
+  for (const x of late.length > 1 ? dues.filter(x => x.days >= 0) : dues)
+    rows.push(row(x.days < 0 ? 0.5 : x.days, isDueSoon(x.d, x), 'data-act="doc"', x.d.id, `<span class="docic">${dt(x.d).icon}</span>`, dt(x.d).label + (x.d.f.vehicle ? ' ' + x.d.f.vehicle : ''), `${ownerName(x.d)}, ${x.label}`, x.days < 0 ? 'Overdue' : whenTxt(x.days)));
+  if (!rows.length) return '';
+  rows.sort((a, b) => a.days - b.days);
+  const all = !!cur().all, extra = rows.length - HOME_ROWS;
+  return `<section id="soon"><div class="sh"><h2>Coming up</h2>${extra > 0 ? `<button data-act="home-more" aria-expanded="${all}">${all ? 'Show less' : `Show ${extra} more`}</button>` : ''}</div>
+    <div class="rows">${(all ? rows : rows.slice(0, HOME_ROWS)).map(x => x.html).join('')}</div></section>`;
+}
+// At most one small line on Home, the most important first. The old copy leads because this is its only link; the rest are in Settings too.
+function homeNote() {
+  const line = (act, id, icon, text, b) => `<button class="hnote" data-act="${act}" data-id="${id}"><span aria-hidden="true">${icon}</span><span>${text} <b>${b}</b></span></button>`;
+  if (cloud.user) {   // online: the account is the copy; only nudge about the vault and an old copy on this device
+    if (cloud.old) return line('go', 'oldcopy', '📦', 'An old copy is still on this device.', 'Check it');
+    if (docsWaiting()) return cloud.vault ? line('go', 'account', '🔒', 'Documents are locked on this device.', 'Enter PIN') : line('go', 'account', '🔒', 'Documents need a vault PIN.', 'Set PIN');
+  }
+  else if (needsBackup()) return line('go', 'settings', '💾', 'Saved only on this phone.', 'Back up now');
+  const n = noGender().length;
+  if (n) return line('go', 'genders', '✏️', `${n} without gender, so some Tamil words may be wrong.`, 'Fix');
+  return installEvt ? line('install', '', '📲', 'Uravu can open like an app.', 'Install') : '';
 }
 function hl(text, q) {
   const s = String(text), i = s.toLowerCase().indexOf(q);

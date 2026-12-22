@@ -1,6 +1,6 @@
 /* Uravu service worker: the app opens from files saved on the phone, so a weak signal never holds it up.
    You MUST change VERSION whenever you publish: phones keep the saved files until they see a new VERSION. */
-const VERSION = 'uravu-2026-12-22-3';
+const VERSION = 'uravu-2026-12-22-4';
 const SHELL = [
   './', './index.html', './privacy.html', './manifest.webmanifest', './css/app.css', './config.js', './vendor/supabase.js',
   './js/core.js', './js/data.js', './js/views.js', './js/tree.js', './js/person.js', './js/pages.js', './js/shell.js', './js/cloud.js', './js/account.js', './js/remind.js', './js/main.js',

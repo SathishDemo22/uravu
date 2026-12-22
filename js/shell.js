@@ -354,6 +354,7 @@ const H = {
   'menu-go': (id, a) => { ui.stack.pop(); const fn = H[a.dataset.go]; if (fn) fn(id, a); else render(); },
   'no-phone': id => { ui.stack.pop(); push('person', { id, qf: 'phone' }); setTimeout(() => $('#qfIn')?.focus(), 350); },
   install: () => installApp(),
+  'home-more': () => { cur().all = !cur().all; rerender(); },
   'tree-find': () => { const b = $('.tfind'); b.hidden = !b.hidden; if (!b.hidden) { $('#tfindIn').value = ''; treeFindList(); $('#tfindIn').focus(); } },
   'tree-goto': id => { $('.tfind').hidden = true; treeFocus(id, true); },
   'tree-center': () => treeFocus(ego(), true),

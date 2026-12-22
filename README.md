@@ -120,7 +120,7 @@ On GitHub, both of these run automatically after every push (the **Actions** tab
 
 Open the `https://` link on your phone.
 
-- **Android (Chrome):** tap **Install Uravu** on Home, or use the ⋮ menu and choose **Install app**.
+- **Android (Chrome):** tap **Install** on Home or **Install Uravu** in Settings, or use the ⋮ menu and choose **Install app**.
 - **iPhone (Safari):** tap **Share**, then **Add to Home Screen**.
 
 ### Publishing an update

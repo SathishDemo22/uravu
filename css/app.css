@@ -53,8 +53,8 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .me-btn .av{width:44px;height:44px;font-size:1rem}
 .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:18px 0 4px}
 .qa button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:.875rem;line-height:1.25;text-align:center}
-.qa .ic{width:58px;height:58px;border-radius:50%;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center}
-.qa .ic svg{width:26px;height:26px}
+.qa .ic{width:52px;height:52px;border-radius:50%;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center}
+.qa .ic svg{width:24px;height:24px}
 .sh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:28px 0 14px}
 .sh h2{margin:0;font-size:1.125rem;font-weight:600}
 .sh h2 .sub{font-weight:500;font-size:.875rem;color:var(--muted);margin-left:6px}
@@ -67,15 +67,14 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .ppl .tm.en{color:var(--muted)}
 .hs{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px;scroll-snap-type:x proximity}
 .hs::-webkit-scrollbar{display:none}
-.up{flex:none;width:156px;scroll-snap-align:start;border:1.5px solid var(--line);border-radius:20px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:3px}
-.up .avs{display:flex;margin-bottom:6px}
-.up .avs .av{width:40px;height:40px;font-size:1rem}
-.up .avs .av+.av{margin-left:-12px;border:2px solid var(--bg)}
-.up .when{font-weight:600;font-size:.875rem;color:var(--primary)}
-.up.soon{border-color:color-mix(in srgb,var(--alert) 35%,var(--line));background:var(--alert-soft)}
-.up.soon .when{color:var(--alert)}
-.up .nm{font-weight:600;line-height:1.25}
-.up .what{font-size:.875rem;color:var(--muted);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* the picture on the left of a "Coming up" row; a couple overlaps in the same width */
+.pic{flex:none;width:48px;height:48px;position:relative;display:grid;place-items:center}
+.pic .av{width:48px;height:48px;font-size:1.125rem}
+.pic .av:not(:only-child){position:absolute;top:0;left:0;width:30px;height:30px;font-size:.8125rem}
+.pic .av+.av:not(:only-child){top:auto;left:auto;right:0;bottom:0;box-shadow:0 0 0 2px var(--bg)}
+#soon .sh{margin:14px 0 4px}
+.hnote{display:flex;align-items:center;gap:8px;width:100%;margin-top:14px;padding:8px 2px;text-align:left;font-size:.875rem;line-height:1.35;color:var(--muted)}
+.hnote b{color:var(--primary)}
 .empty{color:var(--muted);background:var(--soft);border-radius:16px;padding:16px;margin:0}
 .note{font-size:.875rem;color:var(--muted);text-align:center;margin:36px 0 0}
 
@@ -520,7 +519,7 @@ body.has-tabs .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .qa .ic{position:relative}
 .qa .ic .dot{top:-4px;right:-4px}
 .qa .ic.soft{background:var(--primary-soft);color:var(--primary)}
-.r,.ppl,.tnode,.fam,.up{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.r,.ppl,.tnode,.fam{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .r .badge.hot,.badge.hot{background:var(--badge);color:var(--badge-ink)}
 
 /* bottom sheets */
